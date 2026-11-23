@@ -132,6 +132,8 @@
       '邮箱': 'Email',
       '。': '.',
       '独立开发者 · Independent Developer': 'Independent developer',
+      '独立开发者 · AI 工具 / 自动化 / 网页': 'Independent developer · AI tools / automation / websites',
+      '了解 Pro →': 'Learn about Pro →',
       '把想法做成': 'Turning ideas into ',
       '能用的软件': 'software that works',
       '我写 AI 工具、自动化脚本和小而美的网页。代表作': 'I build AI tools, automation scripts and small, fast websites. Featured project:',

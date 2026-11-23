@@ -26,8 +26,13 @@
     panning: null,
     lastDeny: 0,
     lastTick: 0,
+    lastWall: 0,          // 上一次推进游戏时间用的墙钟（毫秒），后台运行的核心
     uiAcc: 0
   };
+
+  /* 后台推进时，一次最多补偿的真实秒数与游戏天数，防止休眠唤醒后卡死 */
+  const BG_MAX_WALL_SEC = 300;
+  const BG_MAX_DAYS = 500;
 
   /* ---------- 新局 ---------- */
   function newState(mode, seed) {
@@ -44,6 +49,7 @@
       tOfDay: 0.28,
       speed: 1,
       paused: false,
+      bgRun: false,          // 后台运行：浏览器最小化/切换标签时游戏继续推进
       money: sandbox ? CM.MODE.sandbox.money : CM.startMoney(map.W, map.H),
       pop: 0, capacity: 0, jobs: 0, employed: 0, labor: 0, unemployment: 0,
       satisfaction: 58,
@@ -62,13 +68,16 @@
 
   G.start = function (mode, seed) {
     const st = newState(mode, seed);
+    st.bgRun = G.getBgPref();
     G.state = st;
+    G.lastWall = Date.now();
     CM.ui.resetHud();
     CM.sim.recompute(st);
     CM.renderer.bind(st);
     CM.ui.setTool('select');
     CM.ui.setSpeed(1);
     CM.ui.setLayer('none');
+    if (CM.ui.syncBg) CM.ui.syncBg(st.bgRun);
     CM.ui.refresh(st);
 
     CM.ui.toast('第 1 天 · ' + (mode === 'sandbox' ? '沙盒模式，资金无限' : '经营模式，启动资金 ' + CM.money(st.money)), '');
@@ -96,9 +105,20 @@
 
   G.setSpeed = function (sp) {
     if (!G.state) return;
+    sp = Math.max(0, Math.min(CM.MAX_SPEED, Number(sp) || 0));
     G.state.speed = sp;
     CM.ui.setSpeed(sp);
   };
+
+  /* ---------- 后台运行偏好（跨存档、跨会话） ---------- */
+  G.getBgPref = function () { return store.get('cm_bg_run') === '1'; };
+  G.setBgPref = function (on) {
+    store.set('cm_bg_run', on ? '1' : '0');
+    if (G.state) G.state.bgRun = !!on;
+    G.lastWall = Date.now();
+    if (CM.ui && CM.ui.syncBg) CM.ui.syncBg(!!on);
+  };
+  G.toggleBg = function () { G.setBgPref(!G.getBgPref()); };
 
   G.select = function (t) {
     if (!G.state) return;
@@ -282,23 +302,50 @@
     if ((st.day - 1) % (CM.DAYS_PER_MONTH * 3) === 0) G.saveGame('auto');
   }
 
+  /* 按经过的真实秒数推进游戏时间；后台运行时由 rAF 与定时器共用，靠 lastWall 去重 */
+  function advance(st, seconds) {
+    if (!st || st.paused || st.speed <= 0 || CM.ui.modalOpen) return;
+    const dayLen = CM.DAY_SECONDS / st.speed;
+    st.tOfDay += seconds / dayLen;
+    let guard = 0;
+    while (st.tOfDay >= 1 && guard++ < BG_MAX_DAYS) {
+      st.tOfDay -= 1;
+      dayTick();
+    }
+    if (st.tOfDay >= 1) st.tOfDay = st.tOfDay % 1; /* 超出上限的整天丢弃，避免卡死 */
+  }
+
+  function pumpGame() {
+    const st = G.state;
+    const now = Date.now();
+    if (!st) { G.lastWall = now; return; }
+    let dt = (now - G.lastWall) / 1000;
+    G.lastWall = now;
+    if (!(dt > 0)) return;
+
+    if (st.bgRun) {
+      /* 后台运行：标签页隐藏、浏览器最小化时定时器仍会触发，按真实经过时间补算。
+       * 单次最多补 BG_MAX_WALL_SEC 秒，避免休眠唤醒后一次算上千天。 */
+      advance(st, Math.min(dt, BG_MAX_WALL_SEC));
+    } else {
+      /* 普通模式：仅页面可见时推进，仍旧每帧限幅，切回标签不瞬移 */
+      if (document.hidden) return;
+      advance(st, Math.min(dt, 0.25));
+    }
+  }
+
   function loop(ts) {
     const st = G.state;
-    const dt = Math.min(0.1, (ts - G.lastTick) / 1000 || 0.016);
+    /* 渲染帧间隔仍用 rAF 时间戳并限幅，只影响动画平滑度 */
+    const rdt = Math.min(0.1, (ts - G.lastTick) / 1000 || 0.016);
     G.lastTick = ts;
 
-    if (st && !st.paused && st.speed > 0 && !CM.ui.modalOpen) {
-      const dayLen = CM.DAY_SECONDS / st.speed;
-      st.tOfDay += dt / dayLen;
-      let guard = 0;
-      while (st.tOfDay >= 1 && guard++ < 24) {
-        st.tOfDay -= 1;
-        dayTick();
-      }
-    }
-    if (st) CM.renderer.frame(st, dt);
+    /* rAF 与后台定时器都调用同一个泵，靠 lastWall 去重：
+     * 页面可见时 rAF 高频推进（平滑），隐藏后 rAF 停、定时器接管（继续走）。 */
+    pumpGame();
+    if (st) CM.renderer.frame(st, rdt);
 
-    G.uiAcc += dt;
+    G.uiAcc += rdt;
     if (G.uiAcc > 0.1 && st) {
       G.uiAcc = 0;
       CM.ui.refresh(st);
@@ -449,10 +496,9 @@
   G.slotName = function (slot) { return SLOTS[slot] || slot; };
   function key(slot) { return 'cm_save_' + slot; }
 
-  /* 把当前状态序列化成存档对象（本地与云端共用同一份结构） */
-  G.serialize = function () {
+  G.saveGame = function (slot) {
     const st = G.state;
-    if (!st) return null;
+    if (!st) return false;
     const data = {};
     for (const k in st) {
       if (k === 'selected' || k === 'hover') continue;
@@ -460,11 +506,15 @@
     }
     data.selectedIdx = st.selected ? (st.selected.y * st.W + st.selected.x) : -1;
     data.savedAt = Date.now();
-    return { v: 4, data: data };
+    const obj = { v: 4, data: data };
+    const localOk = store.set(key(slot), JSON.stringify(obj));
+    /* 云端同步（异步、失败不影响本地存档） */
+    G.pushCloud(slot, obj);
+    return localOk;
   };
 
-  /* 用一份存档对象恢复游戏（本地与云端共用） */
-  G.applySave = function (obj) {
+  /* 用一份存档对象恢复游戏（本地读档与云端读档共用） */
+  function applyObj(obj) {
     if (!obj || obj.v !== 4 || !obj.data || !obj.data.tiles) return false;
     const st = obj.data;
     if (st.tiles.length !== st.W * st.H) return false;
@@ -472,10 +522,12 @@
     st.hover = null;
     st.paused = false;
     st.speed = st.speed || 1;
+    if (st.bgRun == null) st.bgRun = G.getBgPref();
     delete st.selectedIdx;
 
     G.state = st;
     G.cloudSlot = G.cloudSlot || null;
+    G.lastWall = Date.now();
     CM.ui.resetHud();
     CM.sim.recompute(st);
     CM.renderer.bind(st);
@@ -483,25 +535,26 @@
     CM.ui.setTool(st.tool || 'select');
     CM.ui.setLayer(st.overlay || 'none');
     CM.ui.setSpeed(st.speed);
+    if (CM.ui.syncBg) CM.ui.syncBg(st.bgRun);
     CM.ui.refresh(st);
     return true;
-  };
-
-  G.saveGame = function (slot) {
-    const obj = G.serialize();
-    if (!obj) return false;
-    const localOk = store.set(key(slot), JSON.stringify(obj));
-    /* 云端同步（异步、失败不影响本地存档） */
-    G.pushCloud(slot, obj);
-    return localOk;
-  };
+  }
 
   G.loadGame = function (slot) {
     const raw = store.get(key(slot));
     if (!raw) return false;
     let obj;
     try { obj = JSON.parse(raw); } catch (e) { return false; }
-    return G.applySave(obj);
+    return applyObj(obj);
+  };
+
+  G.getSaveRaw = function (slot) { return store.get(key(slot)); };
+
+  G.deleteSave = function (slot) {
+    store.del(key(slot));
+    if (window.MCCloud && G.cloudUser) {
+      window.MCCloud.del(slot === 'auto' ? 'auto' : String(slot).replace(/^s/, '')).catch(function () { });
+    }
   };
 
   /* ---------- 云端存档 ---------- */
@@ -531,17 +584,66 @@
     if (!window.MCCloud) return Promise.resolve(false);
     return window.MCCloud.load(slot).then(function (j) {
       if (!j || !j.data) return false;
-      const ok = G.applySave(j.data);
+      const ok = applyObj(j.data);
       if (ok) G.cloudSlot = slot;
       return ok;
     }).catch(function () { return false; });
   };
 
-  G.deleteSave = function (slot) {
-    store.del(key(slot));
-    if (window.MCCloud && G.cloudUser) {
-      window.MCCloud.del(slot === 'auto' ? 'auto' : String(slot).replace(/^s/, '')).catch(function () { });
+  /* 启动时：登录状态 + 支持 ?slot= 直接读云端存档 */
+  G.cloudBoot = function () {
+    if (!window.MCCloud) return Promise.resolve(false);
+    return window.MCCloud.me().then(function (j) {
+      G.cloudUser = j.user || null;
+      const q = new URLSearchParams(location.search);
+      const slot = q.get('slot');
+      if (G.cloudUser && slot) return G.loadCloud(slot);
+      return false;
+    }).catch(function () { return false; });
+  };
+
+  /* 导出当前游戏为可下载的文本（JSON）。携带版本号与元数据，便于跨设备迁移。 */
+  G.exportGame = function () {
+    const st = G.state;
+    if (!st) return null;
+    const data = {};
+    for (const k in st) {
+      if (k === 'selected' || k === 'hover') continue;
+      data[k] = st[k];
     }
+    data.selectedIdx = st.selected ? (st.selected.y * st.W + st.selected.x) : -1;
+    data.savedAt = Date.now();
+    data.app = 'city-mayor';
+    return JSON.stringify({ v: 4, app: 'city-mayor', data: data }, null, 0);
+  };
+
+  /* 校验并规范化导入数据，返回 {ok, st} 或 {ok:false, reason} */
+  G.validateImport = function (text) {
+    let obj;
+    try { obj = JSON.parse(text); } catch (e) { return { ok: false, reason: '文件不是有效的 JSON' }; }
+    if (!obj || obj.v !== 4 || !obj.data) return { ok: false, reason: '存档版本不符（需要 v4）' };
+    const st = obj.data;
+    if (!Array.isArray(st.tiles) || !st.W || !st.H) return { ok: false, reason: '存档缺少地图数据' };
+    if (st.tiles.length !== st.W * st.H) return { ok: false, reason: '地图数据尺寸不一致（' + st.tiles.length + ' ≠ ' + st.W * st.H + '）' };
+    if (!st.hall || typeof st.hall.x !== 'number') return { ok: false, reason: '存档缺少市政厅坐标' };
+    if (!st.day || typeof st.day !== 'number') st.day = 1;
+    /* 补齐新版本才有的字段，保证旧存档导入后不崩 */
+    if (st.bgRun == null) st.bgRun = false;
+    if (typeof st.tOfDay !== 'number') st.tOfDay = 0.28;
+    if (typeof st.speed !== 'number') st.speed = 1;
+    if (!st.summary) st.summary = { cap: 0, jobs: 0, svcRates: {}, land: st.W * st.H };
+    return { ok: true, st: st };
+  };
+
+  /* 把校验通过的 state 写入指定槽位 */
+  G.importIntoSlot = function (st, slot) {
+    st.selected = st.selectedIdx >= 0 ? st.tiles[st.selectedIdx] : null;
+    st.hover = null;
+    st.selectedIdx = -1;
+    st.paused = false;
+    delete st.savedAt;
+    delete st.app;
+    return store.set(key(slot), JSON.stringify({ v: 4, data: st }));
   };
 
   G.listSaves = function () {
@@ -556,6 +658,7 @@
           const landPct = d.tiles ? Math.round(d.tiles.filter(function (t) { return t.terrain !== 'sea'; }).length / d.tiles.length * 100) : 0;
           desc = (d.mode === 'sandbox' ? '沙盒' : '经营') + ' · 海岛 ' + d.W + '×' + d.H + '（陆地 ' + landPct + '%）' +
             ' · 第 ' + c.year + ' 年 ' + c.month + ' 月 ' + c.day + ' 日 · 人口 ' + Math.round(d.pop) +
+            ' · 种子 ' + (d.seed != null ? d.seed : '—') +
             ' · ' + new Date(d.savedAt || 0).toLocaleString('zh-CN', { hour12: false });
           exists = true;
         } catch (e) { desc = '存档损坏'; }
@@ -565,18 +668,6 @@
   };
 
   G.hasSave = function () { return !!store.get(key('auto')); };
-
-  /* 启动时：登录状态 + 支持 ?slot= 直接读云端存档 */
-  G.cloudBoot = function () {
-    if (!window.MCCloud) return Promise.resolve(false);
-    return window.MCCloud.me().then(function (j) {
-      G.cloudUser = j.user || null;
-      const q = new URLSearchParams(location.search);
-      const slot = q.get('slot');
-      if (G.cloudUser && slot) return G.loadCloud(slot);
-      return false;
-    }).catch(function () { return false; });
-  };
 
   G.toStart = function () {
     G.state = null;
@@ -589,13 +680,21 @@
     bindInput();
     CM.ui.init();
     requestAnimationFrame(loop);
+    /* 后台运行的心跳：浏览器对隐藏标签的 setInterval 会降频（约 1Hz），
+     * 但靠墙钟差值补算，游戏时间仍连续。rAF 在隐藏时通常完全暂停，不能只靠它。 */
+    setInterval(function () {
+      if (G.state && G.state.bgRun) pumpGame();
+    }, 1000);
     CM.ui.showStart(function (mode, seed) { G.start(mode, seed); }, G.hasSave());
 
     window.addEventListener('pagehide', function () {
       if (G.state) G.saveGame('auto');
     });
     document.addEventListener('visibilitychange', function () {
-      if (document.hidden && G.state) G.saveGame('auto');
+      if (!G.state) return;
+      G.saveGame('auto');
+      /* 切回可见时校准墙钟，避免把隐藏这段时间重复计入普通模式 */
+      if (!document.hidden) G.lastWall = Date.now();
     });
   };
 

@@ -74,6 +74,12 @@ button{font-family:inherit;color:inherit;cursor:pointer;border:0;background:none
 }
 .sp:hover{color:#fff;background:rgba(255,255,255,.12)}
 .sp.active{color:#231905;background:linear-gradient(160deg,#ecc877,var(--gold));border-color:#f6dfa9;font-weight:700}
+.sp-custom{min-width:auto;font-size:10px}
+.sp-speed-input{
+  width:58px;height:20px;padding:0 4px;border-radius:5px;font-size:10.5px;text-align:center;
+  color:#231905;background:#f0d493;border:1px solid #f6dfa9;font-weight:700;font-family:inherit;outline:none;
+}
+.sp-speed-input::-webkit-inner-spin-button,.sp-speed-input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 .progress{width:100%;height:2px;background:rgba(255,255,255,.1);border-radius:2px;overflow:hidden}
 .progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--gold-dim),var(--gold))}
 
@@ -83,6 +89,7 @@ button{font-family:inherit;color:inherit;cursor:pointer;border:0;background:none
   background:rgba(255,255,255,.05);border:1px solid var(--line);transition:.15s;
 }
 .tb:hover{background:rgba(255,255,255,.12);border-color:var(--line2)}
+.tb.on{color:#231905;background:linear-gradient(160deg,#ecc877,var(--gold));border-color:#f6dfa9;font-weight:700}
 
 /* ---------- 工具栏 ---------- */
 #toolbar{
@@ -259,6 +266,19 @@ button{font-family:inherit;color:inherit;cursor:pointer;border:0;background:none
 .slot button{height:26px;padding:0 10px;border-radius:6px;font-size:11px;background:rgba(255,255,255,.08);border:1px solid var(--line2);color:#cfe0ee}
 .slot button:hover{background:rgba(255,255,255,.16)}
 
+/* ---------- 种子 / 存档导入导出 ---------- */
+.seedbox{margin:14px 0;padding:16px;border-radius:10px;background:rgba(0,0,0,.3);border:1px solid var(--line2);text-align:center}
+.seedbox code{font-size:26px;letter-spacing:2px;font-weight:700;color:var(--gold);font-family:ui-monospace,Menlo,Consolas,monospace;user-select:all}
+.seed-actions{display:flex;gap:8px;justify-content:center}
+.seed-actions button{height:34px;padding:0 18px;border-radius:8px;font-size:12px;background:rgba(255,255,255,.08);border:1px solid var(--line2);color:#cfe0ee}
+.seed-actions button.primary{background:linear-gradient(160deg,#ecc877,var(--gold));color:#221806;font-weight:700;border-color:#f6dfa9}
+.seed-actions button:hover{filter:brightness(1.1)}
+.mrow code{font-size:10.5px;color:var(--muted);user-select:all}
+.save-io{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px dashed rgba(255,255,255,.12)}
+.save-io button{height:32px;padding:0 14px;border-radius:8px;font-size:11.5px;background:rgba(255,255,255,.07);border:1px solid var(--line2);color:#cfe0ee}
+.save-io button.primary{background:linear-gradient(160deg,#ecc877,var(--gold));color:#221806;font-weight:700;border-color:#f6dfa9}
+.save-io button:hover{filter:brightness(1.12)}
+
 /* ---------- 开始界面 ---------- */
 #startScreen{
   position:fixed;inset:0;z-index:80;display:grid;place-items:center;overflow:auto;
@@ -320,6 +340,8 @@ button{font-family:inherit;color:inherit;cursor:pointer;border:0;background:none
   #infoPanel{width:250px}
   #toolbar{width:226px}
 }
+
+/* ===== telson.dev 云端版增量（独立游戏版无以下元素） ===== */
 
 /* 站点归属条（嵌到 telson.dev 时显示） */
 .start-site{

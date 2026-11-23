@@ -8,6 +8,7 @@
   CM.DAYS_PER_MONTH = 30;
   CM.MONTHS_PER_YEAR = 12;
   CM.SPEEDS = [0, 1, 2, 4, 8, 16, 32, 64, 128];
+  CM.MAX_SPEED = 100000;   // 自定义倍速上限（超过会导致单帧补算过多天）
 
   CM.MAP_MIN = 24;
   CM.MAP_MAX = 64;
@@ -75,12 +76,16 @@
   CM.PUB = {
     wind:       { key: 'wind',       name: '风力发电机', cost: 6000,  upkeep: 90,  radius: 5, h: 26, svc: 'power', color: '#d7dee2', style: 'wind',
                   desc: '小型风机，便宜、安静，供电半径 5 格。' },
+    substation: { key: 'substation', name: '变电站',     cost: 7000,  upkeep: 130, radius: 6, h: 12, svc: 'power', color: '#b9c2c8', style: 'substation',
+                  desc: '把电送进远处街区，供电半径 6 格，沿道路延伸效果强。' },
     power:      { key: 'power',      name: '燃气发电厂', cost: 18000, upkeep: 260, radius: 8, h: 23, svc: 'power', color: '#c8a24f', style: 'power',
                   desc: '稳定的大功率电源，供电半径 8 格，有烟。' },
     waterSmall: { key: 'waterSmall', name: '小型水站',   cost: 5000,  upkeep: 90,  radius: 5, h: 15, svc: 'water', color: '#6fa3c4', style: 'waterSmall',
                   desc: '地下水站，供水半径 5 格。' },
     water:      { key: 'water',      name: '自来水厂',   cost: 12000, upkeep: 220, radius: 8, h: 17, svc: 'water', color: '#5f97bb', style: 'water',
                   desc: '集中供水，半径 8 格。' },
+    waterTower: { key: 'waterTower', name: '高位水塔',   cost: 6500,  upkeep: 120, radius: 6, h: 30, svc: 'water', color: '#8fb6cc', style: 'waterTower',
+                  desc: '高位水塔水压足，供水半径 6 格，并沿道路继续延伸。' },
     police:     { key: 'police',     name: '派出所',     cost: 8000,  upkeep: 120, radius: 4, h: 16, svc: 'police', color: '#e2e6ea', style: 'police',
                   desc: '治安覆盖半径 4 格。' },
     fire:       { key: 'fire',       name: '消防站',     cost: 8000,  upkeep: 120, radius: 4, h: 16, svc: 'fire',   color: '#e9e3dc', style: 'fire',
@@ -89,14 +94,22 @@
                   desc: '教育覆盖半径 5 格。' },
     school2:    { key: 'school2',    name: '中学',       cost: 22000, upkeep: 340, radius: 7, h: 20, svc: 'school', color: '#c9b06a', style: 'school2',
                   desc: '教育覆盖半径 7 格，比小学更强。' },
+    library:    { key: 'library',    name: '图书馆',     cost: 14000, upkeep: 220, radius: 6, h: 18, svc: 'school', color: '#d9b98c', style: 'library',
+                  desc: '教育与阅读中心，教育半径 6 格，沿道路延伸范围更大。' },
     clinic:     { key: 'clinic',     name: '社区诊所',   cost: 9000,  upkeep: 160, radius: 4, h: 14, svc: 'health', color: '#eef1f3', style: 'clinic',
                   desc: '医疗覆盖半径 4 格。' },
     hospital:   { key: 'hospital',   name: '综合医院',   cost: 26000, upkeep: 420, radius: 7, h: 25, svc: 'health', color: '#d8dde2', style: 'hospital',
                   desc: '医疗覆盖半径 7 格，人口多时必需。' },
+    gallery:    { key: 'gallery',    name: '美术馆',     cost: 18000, upkeep: 260, radius: 6, roadRange: 10, h: 17, svc: 'culture', color: '#e6e0d2', style: 'gallery',
+                  desc: '文化设施，覆盖半径 6 格，沿道路可送达 10 格，明显提升满意度。' },
+    stadium:    { key: 'stadium',    name: '体育场',     cost: 30000, upkeep: 480, radius: 8, h: 22, svc: 'culture', color: '#cdd9c2', style: 'stadium',
+                  desc: '大型体育文化设施，文化覆盖半径 8 格。' },
     park:       { key: 'park',       name: '街心公园',   cost: 3000,  upkeep: 40,  radius: 4, h: 2,  svc: 'park',   color: '#6fb463', style: 'park',
                   desc: '绿地半径 4 格，吸附污染、提升地价。' },
     park2:      { key: 'park2',      name: '中央公园',   cost: 9000,  upkeep: 100, radius: 7, h: 2,  svc: 'park',   color: '#5da355', style: 'park2',
                   desc: '大片绿地与水景，半径 7 格，周边地价明显上涨。' },
+    community:  { key: 'community',  name: '社区服务中心', cost: 5500, upkeep: 80, radius: 5, h: 13, svc: 'park', color: '#a8c78f', style: 'community',
+                  desc: '便宜的社区绿地与活动中心，绿地半径 5 格，沿道路延伸。' },
     wasteSmall: { key: 'wasteSmall', name: '垃圾转运站', cost: 8000,  upkeep: 160, radius: 5, h: 12, svc: 'waste', color: '#8f959b', style: 'wasteSmall',
                   desc: '环卫覆盖半径 5 格。' },
     waste:      { key: 'waste',      name: '垃圾处理厂', cost: 16000, upkeep: 280, radius: 7, h: 17, svc: 'waste', color: '#8a8f96', style: 'waste',
@@ -106,15 +119,16 @@
   };
 
   CM.PUB_GROUPS = [
-    { name: '能源与供水', items: ['wind', 'power', 'waterSmall', 'water'] },
+    { name: '能源与供水', items: ['wind', 'substation', 'power', 'waterSmall', 'waterTower', 'water'] },
     { name: '治安与消防', items: ['police', 'fire'] },
-    { name: '教育与医疗', items: ['school', 'school2', 'clinic', 'hospital'] },
-    { name: '环境与环卫', items: ['park', 'park2', 'wasteSmall', 'waste'] }
+    { name: '教育与医疗', items: ['school', 'school2', 'library', 'clinic', 'hospital'] },
+    { name: '文化休闲', items: ['gallery', 'stadium'] },
+    { name: '环境与环卫', items: ['park', 'park2', 'community', 'wasteSmall', 'waste'] }
   ];
 
   CM.SVC = {
     water: '供水', power: '供电', police: '治安', fire: '消防',
-    school: '教育', health: '医疗', park: '绿地', waste: '环卫'
+    school: '教育', health: '医疗', culture: '文化', park: '绿地', waste: '环卫'
   };
 
   /* ---------- 建造价格 ---------- */
@@ -159,6 +173,14 @@
 
   CM.startMoney = function (W, H) {
     return Math.round(100000 + W * H * 250);
+  };
+
+  /* 服务沿连通道路继续延伸的格数。
+   * 默认由服务半径派生（约为 1.6 倍），个别建筑可在定义里用 roadRange 覆写。
+   * 0 表示该设施只提供半径内的圆形覆盖。 */
+  CM.roadRangeOf = function (d) {
+    if (!d || !d.radius) return 0;
+    return d.roadRange != null ? d.roadRange : Math.round(d.radius * 1.6);
   };
 
   CM.isPublic = function (k) { return !!CM.PUB[k]; };

@@ -43,7 +43,10 @@
       }
     }
 
-    /* 2. 公共服务覆盖（设施必须挨着已连通道路才起作用） */
+    /* 2. 公共服务覆盖（设施必须挨着已连通道路才起作用）
+     *    基础覆盖 = 以设施为中心的圆形半径；
+     *    沿路覆盖 = 服务顺着连通道路再送达 roadRange 格，沿途道路和两侧地块
+     *              都算覆盖到（服务车辆沿路上门），所以路网也决定服务效率。 */
     let roads = 0, trees = 0, parks = 0, sea = 0, reclaimed = 0, land = 0;
     for (i = 0; i < tiles.length; i++) {
       t = tiles[i];
@@ -67,6 +70,7 @@
       b.active = acc;
       if (!acc || !d.radius) continue;
 
+      /* 基础圆形覆盖 */
       const R2 = d.radius * d.radius;
       for (let dy = -d.radius; dy <= d.radius; dy++) {
         for (let dx = -d.radius; dx <= d.radius; dx++) {
@@ -75,11 +79,42 @@
           if (o) o.cov[d.svc] = true;
         }
       }
+
+      /* 沿连通道路延伸：从设施旁的路上车，逐格沿路扩散。
+       * 每走到一个路口，把该格与紧邻四格都纳入覆盖——这样沿街住宅也能享受服务。 */
+      const rr = CM.roadRangeOf(d);
+      if (rr > 0) {
+        const q2 = [];
+        const seen2 = {};
+        const pushRoad = (o, dist) => {
+          if (!o || !o.road || !o.roadConn || o.terrain === 'sea') return;
+          const id = o.y * W + o.x;
+          if (seen2[id]) return;
+          seen2[id] = 1;
+          q2.push({ t: o, dist: dist });
+        };
+        for (let k = 0; k < 4; k++) {
+          pushRoad(CM.tileAt(st, t.x + DIRS[k][0], t.y + DIRS[k][1]), 1);
+        }
+        let qi = 0;
+        while (qi < q2.length) {
+          const cur = q2[qi++];
+          cur.t.cov[d.svc] = true;
+          for (let k = 0; k < 4; k++) {
+            const o = CM.tileAt(st, cur.t.x + DIRS[k][0], cur.t.y + DIRS[k][1]);
+            if (o && o.terrain !== 'sea') o.cov[d.svc] = true;
+          }
+          if (cur.dist >= rr) continue;
+          for (let k = 0; k < 4; k++) {
+            pushRoad(CM.tileAt(st, cur.t.x + DIRS[k][0], cur.t.y + DIRS[k][1]), cur.dist + 1);
+          }
+        }
+      }
     }
 
     /* 3. 私人建筑运转状态与统计 */
     let cap = 0, jobs = 0, resN = 0, ciN = 0, polSources = 0, units = 0;
-    const rateUnit = { water: 0, power: 0, police: 0, fire: 0, school: 0, health: 0, park: 0, waste: 0 };
+    const rateUnit = { water: 0, power: 0, police: 0, fire: 0, school: 0, health: 0, culture: 0, park: 0, waste: 0 };
 
     for (i = 0; i < tiles.length; i++) {
       t = tiles[i];
@@ -140,6 +175,10 @@
       }
     }
 
+    /* 城市污染指数：取已开发地块（口径与污染图层一致）的平均局部污染。
+     * 不按全岛平均，否则大面积未开发地会把指数稀释到恒为 0，
+     * 顶部污染指示与 wellbeing 的污染惩罚将完全失效。 */
+    let polSum = 0, polN = 0;
     for (i = 0; i < tiles.length; i++) {
       t = tiles[i];
       if (t.terrain === 'sea') { t.value = 0; continue; }
@@ -154,7 +193,9 @@
       if (t.coast) v += 16;
       if (t.terrain === 'beach') v += 4;
       t.value = Math.round(CM.clamp(v, 6, 180));
+      if (t.cleared || t.road || t.zone || t.building) { polSum += t.pollution; polN++; }
     }
+    st.pollution = polN ? Math.round(CM.clamp(polSum / polN, 0, 100)) : 0;
 
     st.summary = {
       cap: cap, jobs: jobs, resN: resN, ciN: ciN, roads: roads,
@@ -216,9 +257,14 @@
     let target = cap * (0.45 + 0.55 * satF) * (1 - CM.clamp(unEff * 0.85, 0, 0.78));
     if (cap > 0 && st.pop < 14) target = Math.max(target, Math.min(cap, 14));
 
-    /* 一天的步长（约等于原来一个月的 1/30） */
-    if (target > st.pop) st.pop += (target - st.pop) * 0.004 + 0.012;
-    else st.pop += (target - st.pop) * 0.002;
+    /* 一天的步长：按差距的 5% 逼近 + 每天固定流入 0.1 人
+     * （旧值是 0.004 / 0.012，填满一栋 12 户小楼要一年；现在约一个月）
+     * 上限钳在 target，人口不会因为固定流入而超过住宅容量 */
+    if (target > st.pop) {
+      st.pop = Math.min(target, st.pop + (target - st.pop) * 0.05 + 0.1);
+    } else {
+      st.pop += (target - st.pop) * 0.012;
+    }
     st.pop = Math.max(0, st.pop);
   }
 
@@ -270,7 +316,7 @@
       let sc = 0;
       for (const k in t.cov) if (t.cov[k]) sc++;
       const q = 0.42 + 0.58 * (sc / 8);
-      if (rnd() < dem * 0.0105 * q) {
+      if (rnd() < dem * 0.018 * q) {
         let lvl = 1;
         if (t.value > 50 && rnd() < 0.5) lvl = 2;
         if (t.value > 76 && sat > 60 && rnd() < 0.4) lvl = 3;
@@ -288,6 +334,7 @@
     sat += r.water * 9 + r.power * 9;
     sat += r.police * 6 + r.fire * 4;
     sat += r.school * 7 + r.health * 6;
+    sat += r.culture * 6;
     sat += r.park * 4 + r.waste * 4;
 
     const un = st.unemployment || 0;

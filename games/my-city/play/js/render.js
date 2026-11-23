@@ -294,6 +294,22 @@
         break;
       }
       /* ---------- 风力发电机 ---------- */
+      /* ---------- 变电站 ---------- */
+      case 'substation': {
+        const hw = 18, hd = 9;
+        shadow(c, cx, cy, hw + 3, hd + 2, 8, 3, 0.14);
+        isoBox(c, cx, cy, hw, hd, 5, CM.shade(base, 1.1), CM.shade(base, 0.78), CM.shade(base, 0.92));
+        for (let k = 0; k < 3; k++) {
+          const tx = cx - 9 + k * 9, ty = cy - 5;
+          isoBox(c, tx, ty, 3.2, 1.8, 8 + (k % 2) * 3, '#9fa8ae', '#6c757c', '#868f96');
+          c.strokeStyle = '#d8c56a'; c.lineWidth = 1.2;
+          c.beginPath(); c.moveTo(tx - 3, ty - 8); c.lineTo(tx + 3, ty - 8); c.stroke();
+        }
+        c.strokeStyle = '#7d868c'; c.lineWidth = 1.3;
+        c.beginPath(); c.moveTo(cx + hw - 4, cy - 5); c.lineTo(cx + hw - 4, cy - 24); c.stroke();
+        c.beginPath(); c.moveTo(cx + hw - 11, cy - 20); c.lineTo(cx + hw + 3, cy - 20); c.stroke();
+        break;
+      }
       case 'wind': {
         const baseCol = '#dde3e6';
         shadow(c, cx, cy, 9, 4.5, 8, 3, 0.14);
@@ -355,6 +371,29 @@
         break;
       }
       /* ---------- 自来水厂 ---------- */
+      /* ---------- 高位水塔 ---------- */
+      case 'waterTower': {
+        const tx = cx, ty = cy - 4;
+        shadow(c, cx, cy, 12, 6, 9, 4, 0.16);
+        c.strokeStyle = '#6f7a82'; c.lineWidth = 2.2;
+        c.beginPath();
+        c.moveTo(tx - 6, ty); c.lineTo(tx - 3.5, ty - 22);
+        c.moveTo(tx + 6, ty); c.lineTo(tx + 3.5, ty - 22);
+        c.moveTo(tx, ty); c.lineTo(tx, ty - 22);
+        c.stroke();
+        c.fillStyle = CM.shade(base, 0.92);
+        c.beginPath();
+        c.moveTo(tx - 11, ty - 22); c.lineTo(tx + 11, ty - 22);
+        c.lineTo(tx + 9.5, ty - 36); c.lineTo(tx - 9.5, ty - 36);
+        c.closePath(); c.fill();
+        c.fillStyle = CM.shade(base, 1.22);
+        c.beginPath(); c.ellipse(tx, ty - 36, 9.5, 4.5, 0, 0, 6.2832); c.fill();
+        c.fillStyle = 'rgba(220,245,255,.45)';
+        c.beginPath(); c.ellipse(tx - 2, ty - 36.7, 4.2, 1.9, 0, 0, 6.2832); c.fill();
+        c.strokeStyle = 'rgba(255,255,255,.25)'; c.lineWidth = 1;
+        c.beginPath(); c.ellipse(tx, ty - 22, 11, 4.4, 0, 0, 6.2832); c.stroke();
+        break;
+      }
       case 'water': {
         const hw = 18, hd = 9;
         shadow(c, cx, cy, hw + 4, hd + 2, 10, 4, 0.16);
@@ -443,6 +482,20 @@
         break;
       }
       /* ---------- 社区诊所 ---------- */
+      /* ---------- 图书馆 ---------- */
+      case 'library': {
+        const hw = 20, hd = 10, h = 14;
+        fillDiamond(c, cx + 2, cy + 2, hw + 3, hd + 1, 'rgba(214,196,150,.25)');
+        shadow(c, cx, cy, hw, hd, 9, 4, 0.15);
+        isoBox(c, cx, cy, hw, hd, h, CM.shade(base, 1.15), CM.shade(base, 0.78), CM.shade(base, 0.92));
+        hipRoof(c, cx, cy, hw + 1, hd + 0.6, h, 7, '#a35f43', 0);
+        for (let k = 0; k < 4; k++) {
+          c.fillStyle = 'rgba(245,238,220,.85)';
+          c.fillRect(cx - hw + 4 + k * 4.5, cy - h + 3, 1.8, h - 5);
+        }
+        windows(c, cx, cy - h + hd, hw, -hd, 0, h, 1, 4, winCol(dim, false), 0.1, 0.9, 0.25, 0.8);
+        break;
+      }
       case 'clinic': {
         const hw = 15, hd = 7.5, h = 11;
         shadow(c, cx, cy, hw, hd, 8, 3, 0.14);
@@ -466,6 +519,39 @@
         break;
       }
       /* ---------- 街心公园 ---------- */
+      /* ---------- 美术馆 ---------- */
+      case 'gallery': {
+        const hw = 20, hd = 10, h = 14;
+        fillDiamond(c, cx + 2, cy + 2, hw + 3, hd + 1, 'rgba(220,220,210,.3)');
+        shadow(c, cx, cy, hw, hd, 9, 4, 0.14);
+        isoBox(c, cx, cy, hw, hd, h, CM.shade(base, 1.1), CM.shade(base, 0.82), CM.shade(base, 0.94));
+        isoBox(c, cx, cy - h, hw + 1, hd + 0.6, 2.5, '#f2efe6', '#cfcabb', '#e2ddd0');
+        const cols = ['#c85a52', '#4f8fbf', '#d9a94a'];
+        for (let k = 0; k < 3; k++) {
+          c.fillStyle = cols[k];
+          c.fillRect(cx - hw + 4 + k * 5, cy - h + 5, 3.4, 5);
+        }
+        windows(c, cx, cy - h + hd, hw, -hd, 0, h, 1, 3, winCol(dim, false), 0.1, 0.9, 0.25, 0.8);
+        break;
+      }
+      /* ---------- 体育场 ---------- */
+      case 'stadium': {
+        const hw = 26, hd = 13;
+        fillDiamond(c, cx, cy, hw + 4, hd + 2, 'rgba(150,190,130,.35)');
+        shadow(c, cx, cy, hw, hd, 8, 4, 0.14);
+        isoBox(c, cx, cy, hw, hd, 4, CM.shade(base, 1.05), CM.shade(base, 0.78), CM.shade(base, 0.9));
+        const dh = 13;
+        c.fillStyle = CM.shade(base, 0.86);
+        c.beginPath(); c.ellipse(cx, cy - 4, hw * 0.86, hd * 0.66, 0, 0, Math.PI); c.fill();
+        c.fillStyle = CM.shade(base, 1.12);
+        c.beginPath(); c.ellipse(cx, cy - 4 - dh, hw * 0.82, hd * 0.62, 0, 0, 6.2832); c.fill();
+        c.strokeStyle = 'rgba(255,255,255,.4)'; c.lineWidth = 1.4;
+        for (let k = -2; k <= 2; k++) {
+          const f = 1 - Math.abs(k) * 0.32;
+          c.beginPath(); c.ellipse(cx, cy - 4 - dh, hw * 0.82 * f, hd * 0.62 * f, 0, 0, 6.2832); c.stroke();
+        }
+        break;
+      }
       case 'park': {
         const hw = 26, hd = 13;
         fillDiamond(c, cx, cy, hw, hd, 'rgba(120,180,110,.55)');
@@ -499,6 +585,21 @@
         break;
       }
       /* ---------- 垃圾转运站 ---------- */
+      /* ---------- 社区服务中心 ---------- */
+      case 'community': {
+        const hw = 16, hd = 8, h = 10;
+        fillDiamond(c, cx + 2, cy + 2, hw + 4, hd + 2, 'rgba(150,195,130,.3)');
+        shadow(c, cx, cy, hw, hd, 8, 3, 0.13);
+        isoBox(c, cx, cy, hw - 2, hd - 1, h, CM.shade(base, 1.14), CM.shade(base, 0.78), CM.shade(base, 0.92));
+        hipRoof(c, cx, cy, hw, hd + 0.5, h, 5, '#5f8f52', 0);
+        windows(c, cx - hw + 2, cy - h, hw - 2, hd - 1, 0, h, 1, 3, winCol(dim, false), 0.1, 0.9, 0.25, 0.8);
+        c.strokeStyle = '#b9c2c9'; c.lineWidth = 1.2;
+        c.beginPath(); c.moveTo(cx + hw - 4, cy - h); c.lineTo(cx + hw - 4, cy - h - 15); c.stroke();
+        poly(c, [[cx + hw - 4, cy - h - 15], [cx + hw + 4, cy - h - 13], [cx + hw - 4, cy - h - 11]], '#cf5a52');
+        c.fillStyle = '#4f8a48';
+        c.beginPath(); c.arc(cx - hw + 2, cy + 2, 4, 0, 6.2832); c.fill();
+        break;
+      }
       case 'wasteSmall': {
         const hw = 14, hd = 7;
         shadow(c, cx, cy, hw, hd, 8, 3, 0.15);
@@ -787,10 +888,15 @@
       if (!t.building) continue;
       const cx = (t.x - t.y) * HW, cy = (t.x + t.y) * HD;
       const def = CM.RES[t.building.kind] || CM.PUB[t.building.kind];
-      const h = def ? def.h + 4 : 8;
+      /* 拾取体要贴着建筑实际画出来的轮廓：
+       * 宽度取 0.74 个地块半宽（市政厅画到 23px，正好对上），
+       * 高度就是 def.h —— 之前统一用 ±HW 和 h+4，会多出一圈透明区域，
+       * 把市政厅正后方那格整个盖住，导致那格"点不到、建不了"。 */
+      const hw = Math.min(HW, (def && def.pw) || HW * 0.74);
+      const h = def ? def.h : 8;
       const pts = [
-        [cx, cy - h - HD], [cx + HW, cy - h], [cx + HW, cy],
-        [cx, cy + HD], [cx - HW, cy], [cx - HW, cy - h]
+        [cx, cy - h - HD], [cx + hw, cy - h], [cx + hw, cy],
+        [cx, cy + HD], [cx - hw, cy], [cx - hw, cy - h]
       ];
       if (inPoly(p.x, p.y, pts)) return t;
     }

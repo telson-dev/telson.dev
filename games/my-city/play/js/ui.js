@@ -88,10 +88,32 @@
     });
 
     /* 速度 */
-    CM.$$('.sp').forEach(function (b) {
+    CM.$$('.sp[data-speed]').forEach(function (b) {
       b.addEventListener('click', function () { CM.game.setSpeed(parseInt(b.dataset.speed, 10)); });
     });
+    U.els.speedInput = CM.$('#customSpeedInput');
+    const applyCustomSpeed = function () {
+      const v = parseFloat(U.els.speedInput.value);
+      if (!isFinite(v) || v <= 0) { U.toast('请输入大于 0 的速度倍率', 'bad'); return; }
+      CM.game.setSpeed(Math.min(CM.MAX_SPEED, v));
+      U.toast('自定义速度：' + CM.game.state.speed + '×（约 ' + (CM.DAY_SECONDS / CM.game.state.speed / 60).toFixed(2) + ' 分钟一天）', 'good');
+    };
+    U.els.speedInput.addEventListener('change', applyCustomSpeed);
+    U.els.speedInput.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); applyCustomSpeed(); U.els.speedInput.blur(); }
+    });
+    CM.$('#btnCustomSpeed').addEventListener('click', function () {
+      U.els.speedInput.classList.remove('hidden');
+      U.els.speedInput.value = CM.game.state ? String(CM.game.state.speed) : '1';
+      U.els.speedInput.focus();
+      U.els.speedInput.select();
+    });
 
+    CM.$('#btnBgRun').addEventListener('click', function () {
+      CM.game.toggleBg();
+      U.toast(CM.game.getBgPref() ? '后台运行已开启：最小化浏览器游戏继续' : '后台运行已关闭', 'good');
+    });
+    CM.$('#btnSeed').addEventListener('click', function () { if (CM.game.state) U.showSeed(CM.game.state); });
     CM.$('#btnSave').addEventListener('click', function () { if (CM.game.state) U.showSave(CM.game.state); });
     CM.$('#btnMenu').addEventListener('click', function () { if (CM.game.state) U.showMenu(CM.game.state); });
 
@@ -99,6 +121,8 @@
       if (e.target.closest('.ip-close')) CM.game.select(null);
       if (e.target.closest('[data-act="demolish"]')) CM.game.demolishSelected();
     });
+
+    U.syncBg(CM.game.getBgPref());
   };
 
   U.setTool = function (key) {
@@ -116,9 +140,27 @@
   };
 
   U.setSpeed = function (sp) {
-    CM.$$('.sp').forEach(function (b) {
-      b.classList.toggle('active', parseInt(b.dataset.speed, 10) === sp);
+    let matched = false;
+    CM.$$('.sp[data-speed]').forEach(function (b) {
+      const on = parseInt(b.dataset.speed, 10) === sp;
+      b.classList.toggle('active', on);
+      if (on) matched = true;
     });
+    const customBtn = CM.$('#btnCustomSpeed');
+    if (customBtn) customBtn.classList.toggle('active', !matched && sp > 0);
+    if (U.els.speedInput && document.activeElement !== U.els.speedInput && !matched) {
+      U.els.speedInput.value = String(sp);
+    }
+  };
+
+  /* 同步后台运行按钮状态 */
+  U.syncBg = function (on) {
+    const b = CM.$('#btnBgRun');
+    if (b) {
+      b.classList.toggle('on', on);
+      b.textContent = on ? '后台运行：开' : '后台运行：关';
+      b.title = on ? '浏览器最小化/切换标签时游戏仍继续' : '仅当前页面可见时推进';
+    }
   };
 
   /* ---------- 刷新 ---------- */
@@ -325,32 +367,163 @@
     if (cb) cb();
   };
 
-  U.showSave = function (state) {
-    const slots = CM.game.listSaves();
-    let html = '<div class="m-kicker">存档</div><h2>保存与读取</h2>';
-    html += '<p style="font-size:11.5px">存档保存在本机浏览器里；每 3 个月会自动存档一次。</p>';
-    slots.forEach(function (s) {
-      html += '<div class="slot"><div class="sinfo"><b>' + s.name + '</b><span>' + s.desc + '</span></div>' +
-        '<button data-save="' + s.slot + '">保存</button>' +
-        (s.exists ? '<button data-load="' + s.slot + '">读取</button><button data-del="' + s.slot + '">删除</button>' : '') +
-        '</div>';
+  /* 把存档文本下载为 .json 文件 */
+  U.doExport = function (text, label) {
+    if (!text) { U.toast('没有可导出的存档', 'bad'); return; }
+    const cal = CM.game.state ? CM.sim.calendar(CM.game.state.day) : { year: 1, month: 1, day: 1 };
+    const name = 'city-mayor-' + (label ? label + '-' : '') +
+      cal.year + '-' + cal.month + '-' + cal.day + '-' + Date.now() + '.json';
+    try {
+      const blob = new Blob([text], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      U.toast('已导出存档文件：' + name, 'good');
+    } catch (e) { U.toast('导出失败：' + e.message, 'bad'); }
+  };
+
+  /* 导入校验通过，让玩家选择覆盖哪个槽位（或仅载入到当前游戏） */
+  U.confirmImport = function (state, st) {
+    const playing = !!state;
+    const c = CM.sim.calendar(st.day);
+    const info = (st.mode === 'sandbox' ? '沙盒' : '经营') + ' · 种子 ' + st.seed +
+      ' · 第 ' + c.year + ' 年 ' + c.month + ' 月 ' + c.day + ' 日 · 人口 ' + Math.round(st.pop || 0);
+    let html = '<div class="m-kicker">导入存档</div><h2>存档已校验通过</h2>' +
+      '<p>' + CM.esc(info) + '</p><p>选择导入方式（覆盖会替换原有存档）：</p>' +
+      '<div class="m-actions">' +
+      '<button class="mbtn" data-import="play"><b>直接载入并开始</b><span>' + (playing ? '把这座城市加载到当前游戏' : '载入并开始游戏') + '</span></button>';
+    ['s1', 's2', 's3'].forEach(function (slot) {
+      html += '<button class="mbtn" data-import="' + slot + '"><b>存入「' + CM.game.slotName(slot) + '」</b><span>覆盖该槽位，之后可从存档界面读取</span></button>';
     });
-    html += '<div class="mrow"><button id="svClose">关闭</button></div>';
+    html += '</div><div class="mrow"><button id="impCancel">取消</button></div>';
+    U.openModal(html);
+    CM.$$('[data-import]', U.els.modalRoot).forEach(function (b) {
+      b.addEventListener('click', function () {
+        const choice = b.dataset.import;
+        if (choice === 'play') {
+          /* 用导入数据走一次 loadGame：临时写回 auto 槽再读取，避免重复状态装配逻辑 */
+          CM.game.importIntoSlot(st, 'auto');
+          U.closeModal();
+          const ok = CM.game.loadGame('auto');
+          U.toast(ok ? '已载入导入的城市' : '载入失败', ok ? 'good' : 'bad');
+        } else {
+          const ok = CM.game.importIntoSlot(st, choice);
+          U.closeModal();
+          if (playing) state.paused = false;
+          else U.showSave(null); /* 首页：刷新存档列表，让新导入的槽位立即可读 */
+          U.toast(ok ? '已导入到「' + CM.game.slotName(choice) + '」' : '导入失败：浏览器禁止本地存储', ok ? 'good' : 'bad');
+        }
+      });
+    });
+    CM.$('#impCancel', U.els.modalRoot).addEventListener('click', function () { U.closeModal(); if (playing) state.paused = false; });
+  };
+
+  U.showSeed = function (state) {
+    const seed = String(state.seed);
+    let html = '<div class="m-kicker">地图种子</div><h2>这张地图的种子</h2>' +
+      '<p>种子决定海岛的大小与形状。复制它发给朋友，就能生成<b>完全相同</b>的地图；开新局时把它填进「地图种子」即可。</p>' +
+      '<div class="seedbox"><code id="seedCode">' + CM.esc(seed) + '</code></div>' +
+      '<div class="seed-actions">' +
+      '<button id="seedCopy" class="primary">复制种子</button>' +
+      '<button id="seedLink">复制开图链接</button>' +
+      '</div>' +
+      '<p style="font-size:11px;margin-top:12px;color:var(--muted)">开图链接：<code>' +
+      CM.esc(location.origin + location.pathname + '?start=' + encodeURIComponent(state.mode) + '&seed=' + encodeURIComponent(seed)) +
+      '</code></p>' +
+      '<div class="mrow"><button id="seedClose">关闭</button></div>';
     U.openModal(html);
     state.paused = true;
-    CM.$('#svClose', U.els.modalRoot).addEventListener('click', function () { U.closeModal(); state.paused = false; });
+
+    function copy(text, label) {
+      const done = function () { U.toast('已复制' + label + '：' + text, 'good'); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { fallback(text, done); });
+      } else fallback(text, done);
+    }
+    function fallback(text, cb) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      document.body.removeChild(ta);
+      if (ok) cb(); else U.toast('复制失败，请手动选中复制', 'bad');
+    }
+
+    CM.$('#seedCopy', U.els.modalRoot).addEventListener('click', function () { copy(seed, '种子'); });
+    CM.$('#seedLink', U.els.modalRoot).addEventListener('click', function () {
+      copy(location.origin + location.pathname + '?start=' + encodeURIComponent(state.mode) + '&seed=' + encodeURIComponent(seed), '开图链接');
+    });
+    CM.$('#seedClose', U.els.modalRoot).addEventListener('click', function () { U.closeModal(); state.paused = false; });
+  };
+
+  /* state 可为空：首页（尚未开局）也能管理存档 */
+  U.showSave = function (state) {
+    const playing = !!state;
+    const slots = CM.game.listSaves();
+    let html = '<div class="m-kicker">存档</div><h2>保存与读取</h2>';
+    html += '<p style="font-size:11.5px">存档保存在本机浏览器里；每 3 个月自动存档一次。需要换设备或备份时，用下方导出/导入。</p>';
+    slots.forEach(function (s) {
+      html += '<div class="slot"><div class="sinfo"><b>' + s.name + '</b><span>' + s.desc + '</span></div>' +
+        (playing ? '<button data-save="' + s.slot + '">保存</button>' : '') +
+        (s.exists ? '<button data-load="' + s.slot + '">读取</button><button data-export="' + s.slot + '" title="导出为文件">导出</button><button data-del="' + s.slot + '">删除</button>' : '') +
+        '</div>';
+    });
+    html += '<div class="save-io">' +
+      (playing ? '<button id="svExportCur" class="primary">导出当前城市（文件）</button>' : '') +
+      '<button id="svImportBtn">导入存档文件…</button>' +
+      '<input type="file" id="svImportFile" accept=".json,application/json" class="hidden">' +
+      '</div>';
+    html += '<div class="mrow"><button id="svClose">关闭</button></div>';
+    U.openModal(html);
+    if (playing) state.paused = true;
+    CM.$('#svClose', U.els.modalRoot).addEventListener('click', function () { U.closeModal(); if (playing) state.paused = false; });
+    const exportCur = CM.$('#svExportCur', U.els.modalRoot);
+    if (exportCur) exportCur.addEventListener('click', function () {
+      U.doExport(CM.game.exportGame());
+    });
+    CM.$$('[data-export]', U.els.modalRoot).forEach(function (b) {
+      b.addEventListener('click', function () {
+        /* 先把该槽位读入一个临时视图再导出：直接取存档原文即可 */
+        const raw = CM.game.getSaveRaw(b.dataset.export);
+        U.doExport(raw, CM.game.slotName(b.dataset.export));
+      });
+    });
+    const fileIn = CM.$('#svImportFile', U.els.modalRoot);
+    CM.$('#svImportBtn', U.els.modalRoot).addEventListener('click', function () { fileIn.click(); });
+    fileIn.addEventListener('change', function () {
+      const f = fileIn.files && fileIn.files[0];
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = function () {
+        const chk = CM.game.validateImport(String(reader.result));
+        if (!chk.ok) { U.toast('导入失败：' + chk.reason, 'bad'); fileIn.value = ''; return; }
+        U.confirmImport(state || null, chk.st);
+      };
+      reader.onerror = function () { U.toast('读取文件失败', 'bad'); fileIn.value = ''; };
+      reader.readAsText(f);
+      fileIn.value = '';
+    });
     CM.$$('[data-save]', U.els.modalRoot).forEach(function (b) {
       b.addEventListener('click', function () {
         const ok = CM.game.saveGame(b.dataset.save);
         U.closeModal();
-        state.paused = false;
+        if (playing) state.paused = false;
         U.toast(ok ? '已保存到「' + CM.game.slotName(b.dataset.save) + '」' : '保存失败：浏览器禁止本地存储', ok ? 'good' : 'bad');
       });
     });
     CM.$$('[data-load]', U.els.modalRoot).forEach(function (b) {
       b.addEventListener('click', function () {
         const ok = CM.game.loadGame(b.dataset.load);
-        if (ok) { U.closeModal(); U.toast('已读取存档', 'good'); }
+        if (ok) { U.closeModal(); U.toast('已读取存档：' + CM.game.slotName(b.dataset.load), 'good'); }
         else U.toast('存档损坏或版本不符', 'bad');
       });
     });
@@ -358,8 +531,8 @@
       b.addEventListener('click', function () {
         CM.game.deleteSave(b.dataset.del);
         U.closeModal();
-        state.paused = false;
-        U.showSave(state);
+        if (playing) state.paused = false;
+        U.showSave(state || null);
       });
     });
   };
@@ -371,12 +544,18 @@
       ' · 城市评分 ' + CM.sim.score(state) + ' / 100</p>' +
       '<div class="m-actions">' +
       '<button class="mbtn" id="mResume"><b>继续游戏</b><span>回到城市</span></button>' +
+      '<button class="mbtn" id="mBg"><b>后台运行：<span id="mBgState">' + (CM.game.getBgPref() ? '开' : '关') + '</span></b><span>开启后浏览器最小化或切换标签，城市仍按真实时间继续发展</span></button>' +
       '<button class="mbtn" id="mHelp"><b>玩法说明</b><span>核心机制与数值含义</span></button>' +
       '<button class="mbtn" id="mRestart"><b>重新开始</b><span>放弃当前城市，回到开始界面</span></button>' +
       '</div>';
     U.openModal(html);
     state.paused = true;
     CM.$('#mResume', U.els.modalRoot).addEventListener('click', function () { U.closeModal(); state.paused = false; });
+    CM.$('#mBg', U.els.modalRoot).addEventListener('click', function () {
+      CM.game.toggleBg();
+      CM.$('#mBgState', U.els.modalRoot).textContent = CM.game.getBgPref() ? '开' : '关';
+      U.toast(CM.game.getBgPref() ? '后台运行已开启：最小化浏览器游戏继续' : '后台运行已关闭', 'good');
+    });
     CM.$('#mHelp', U.els.modalRoot).addEventListener('click', function () { U.showHelp(state); });
     CM.$('#mRestart', U.els.modalRoot).addEventListener('click', function () {
       U.closeModal(); state.paused = true; CM.game.toStart();
@@ -388,7 +567,7 @@
       '<p><b>0. 你在一座岛上。</b>四面是海，岛的<b>大小与形状由地图种子决定</b>。海面不能建设，只能用「填海造陆」把海变成陆地——必须紧邻已有陆地，越往深海填越贵（紧邻 ¥800 起，每深一格 +¥700）。</p>' +
       '<p><b>1. 土地是自然的。</b>全图原本是草地、林地、缓丘与河流，任何建设先要「开荒」；林地更贵、缓丘最贵，水域不能建。</p>' +
       '<p><b>2. 你只划线，开发商来盖。</b>住宅区会长出低层住宅楼 → 多层公寓 → 高层住宅；商业区是临街商铺 → 小型超市 → 大型综合体；工业区是小型工厂 → 物流仓库 → 重工业园区。地价和满意度越高，楼越高。</p>' +
-      '<p><b>3. 配套要跟上。</b>道路必须连到市政厅；建筑挨着没连通的路、或缺水缺电，都会停摆。水电、治安、消防、教育、医疗、绿地、环卫都有覆盖半径。</p>' +
+      '<p><b>3. 配套要跟上。</b>道路必须连到市政厅；建筑挨着没连通的路、或缺水缺电，都会停摆。水电、治安、消防、教育、医疗、文化、绿地、环卫都有覆盖半径，<b>而且会顺着连通道路继续送到更远的街区</b>——沿街地块和道路两侧都算覆盖到，路网越完善服务越容易铺开。美术馆、体育场提供文化服务，能额外提升满意度。</p>' +
       '<p><b>4. 时间按天走。</b>1× 速度下 5 分钟一个游戏日，有昼夜变化；可以随时加速到 2×/4×/8×/16× 或暂停。</p>' +
       '<p><b>5. 钱来自税收。</b>住宅提供人口、商业和工业提供岗位；月收入＝人口税＋岗位税，维护费每月扣。经营模式里金库为负时不能继续动工。</p>' +
       '<p><b>6. 沙盒模式</b>资金无限，适合试验布局、看城市长大。</p>' +
@@ -438,6 +617,8 @@
     cont.onclick = function () {
       if (CM.game.loadGame('auto')) { U.hideStart(); U.toast('已读取自动存档', 'good'); }
     };
+    const mgmt = CM.$('#btnStartSave');
+    if (mgmt) mgmt.onclick = function () { U.showSave(null); };
   };
 
   U.hideStart = function () {

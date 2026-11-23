@@ -13,8 +13,23 @@
 from __future__ import annotations
 
 import re
+import sys
 from collections import defaultdict
 from pathlib import Path
+
+
+def _make_stdio_unicode_safe() -> None:
+    """中文 Windows 默认 GBK 控制台编不了 emoji，直接 print 会抛 UnicodeEncodeError。
+
+    启动时把标准流统一切到 UTF-8 并对极端字符降级替换，让本地运行与
+    GitHub CI（UTF-8 环境）行为一致；老版本 Python 或异常流类型上静默跳过。
+    """
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -215,4 +230,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    _make_stdio_unicode_safe()
     main()

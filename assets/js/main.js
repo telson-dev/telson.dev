@@ -906,6 +906,9 @@
       TW_INDEX[norm(zh)] = zhTw;
       document.querySelectorAll('[data-version]').forEach(function (el) {
         if (el.hasAttribute('data-zh') && el.hasAttribute('data-en')) {
+          // 更新日志/教程页的语义徽章也挂着 data-version，但文案里没有版本号；
+          // 只更新真正含 vX.Y.Z 的徽章，避免把语义文案覆盖成版本号
+          if (!/v\d+\.\d+\.\d+/.test(el.getAttribute('data-zh'))) return;
           el.setAttribute('data-zh', zh);
           el.setAttribute('data-en', en);
           el.setAttribute('data-zh-tw', zhTw);

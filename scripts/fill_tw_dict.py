@@ -21,6 +21,7 @@ import argparse
 import json
 import re
 import sys
+from html.parser import HTMLParser
 from pathlib import Path
 
 
@@ -44,12 +45,49 @@ PAGES = [
     "pro.html", "pro-guide.html", "tutorial.html", "changelog.html", "404.html",
 ]
 
-# 去掉 HTML 标签与脚本/样式，拿纯文本片段
-SCRIPT_STYLE_RE = re.compile(r"<(script|style)[^>]*>.*?</\1>", re.S | re.I)
-TAG_RE = re.compile(r"<[^>]+>")
 HAN_RE = re.compile(r"[\u4e00-\u9fff]")
 # 太长的不当作单个节点（可能是整段合并）
 MIN_LEN, MAX_LEN = 4, 400
+
+# 与 main.js 的 TreeWalker 保持一致：这些标签内的文本不经过 DICT/TW_DICT 翻译
+SKIP_TAGS = {"script", "style", "code", "pre", "textarea"}
+
+
+class _TextNodeCollector(HTMLParser):
+    """按浏览器 DOM 文本节点的方式收集页面文案。
+
+    旧实现用 ``<[^>]+>`` 正则剥标签，属性值里一旦含嵌套标签（如
+    ``data-zh='...<code>...</code>...'``），正则会在属性内部的 ``>``
+    处提前截断，把 ``data-zh-tw="`` 之类属性碎片当成文本节点，生成
+    运行时永远命中不了的死词条。这里改用标准库 HTMLParser，并用栈
+    模拟 main.js 里 TreeWalker 的 FILTER_REJECT 规则。
+    """
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        # 栈元素：(标签名, 该子树是否整体跳过)
+        self._stack: list[tuple[str, bool]] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attr_names = {name for name, _ in attrs}
+        skipped = tag in SKIP_TAGS or ("data-zh" in attr_names and "data-en" in attr_names)
+        self._stack.append((tag, skipped))
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        # void 元素（<br>/<img> 等）没有文本内容，无需入栈
+        return
+
+    def handle_endtag(self, tag: str) -> None:
+        # 容错：弹到最近的同名开标签为止，避免个别非规范嵌套错位
+        for i in range(len(self._stack) - 1, -1, -1):
+            if self._stack[i][0] == tag:
+                del self._stack[i:]
+                return
+
+    def handle_data(self, data: str) -> None:
+        if not any(skipped for _, skipped in self._stack):
+            self.parts.append(data)
 
 
 def norm(s: str) -> str:
@@ -62,15 +100,16 @@ def collect_text_segments() -> set[str]:
         p = ROOT / name
         if not p.exists():
             continue
-        html = p.read_text(encoding="utf-8")
-        html = SCRIPT_STYLE_RE.sub(" ", html)
-        # 注意：不能整块删掉带 data-zh 的元素——有些元素自身或子元素里还有
-        # 没有被属性覆盖的文本（例如 <dd>/<td> 的纯文本），一并扫描才能补齐。
-        text = TAG_RE.sub("\n", html)
-        for line in text.split("\n"):
-            line = line.strip()
-            if MIN_LEN <= len(line) <= MAX_LEN and HAN_RE.search(line):
-                segs.add(line)
+        parser = _TextNodeCollector()
+        parser.feed(p.read_text(encoding="utf-8"))
+        parser.close()
+        # 带 data-zh/data-en 的元素由 main.js 直接换 innerHTML，其内部文本
+        # 节点运行时会被 TreeWalker 整体跳过，这里同样不收集，避免产生死词条；
+        # 元素外的兄弟文本（如 <dd>/<td> 里的纯文本）在闭合后照常收集。
+        for seg in parser.parts:
+            seg = seg.strip()
+            if MIN_LEN <= len(seg) <= MAX_LEN and HAN_RE.search(seg):
+                segs.add(seg)
     return segs
 
 

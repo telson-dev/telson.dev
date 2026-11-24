@@ -943,7 +943,9 @@
             .catch(function () { /* 两条路都失败：保持本地默认版本号 */ });
         });
     }
-    loadVersionFromGithub();
+    // 页面自带版本源（如 pro.html 内联拉 pro-version.json）时不启动开源版拉取：
+    // 两个异步 fetch 竞态时，晚回来的 GitHub 版本会把商业版徽章覆盖成开源版本号 + MIT 字样
+    if (!document.querySelector('[data-version-source]')) loadVersionFromGithub();
   })();
 
   /* ---------- 首页闪烁标语（Minecraft 风格：每次刷新随机一条，点击换一条） ---------- */

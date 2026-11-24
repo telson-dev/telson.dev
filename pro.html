@@ -407,7 +407,7 @@
 </footer>
 
 <script src="assets/js/main.js?v=20261116a" defer></script>
-<script>
+<script data-version-source="pro-version.json">
   // 从 pro-version.json 动态读取最新版本号（与客户端自动更新检查同一数据源）
   fetch('pro-version.json', { cache: 'no-store' })
     .then(function (r) { return r.ok ? r.json() : null; })
@@ -422,11 +422,16 @@
       var suffix = savedLang === 'en' ? ' · Commercial · released'
         : (savedLang === 'zh-TW' ? ' · 商業版 · 已釋出' : ' · 商业版 · 已发布');
       document.querySelectorAll('[data-version]').forEach(function (el) {
-        el.textContent = v + suffix;
-        // 同步属性，避免之后再切换语言时用回旧的静态值
-        el.setAttribute('data-zh-tw', v + ' · 商業版 · 已釋出');
-        el.setAttribute('data-zh', v + ' · 商业版 · 已发布');
-        el.setAttribute('data-en', v + ' · Commercial · released');
+        if (el.hasAttribute('data-zh') && el.hasAttribute('data-en')) {
+          el.textContent = v + suffix;
+          // 同步属性，避免之后再切换语言时用回旧的静态值
+          el.setAttribute('data-zh-tw', v + ' · 商業版 · 已釋出');
+          el.setAttribute('data-zh', v + ' · 商业版 · 已发布');
+          el.setAttribute('data-en', v + ' · Commercial · released');
+        } else {
+          // 规格表的裸版本号单元格只写版本号，不带「商业版 · 已发布」后缀
+          el.textContent = v;
+        }
       });
       var m = d.notes;
       if (m) {

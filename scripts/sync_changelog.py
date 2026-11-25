@@ -131,12 +131,12 @@ def update_counts(text: str, latest: str, tools: int) -> tuple[str, list[str]]:
 
     sub(r"从 v0\.1\.0 到 v[0-9.]+ 的版本历史——[0-9]+ 个 MCP 工具",
         f"从 v0.1.0 到 v{latest} 的版本历史——{tools} 个 MCP 工具", "meta description 版本/工具数")
-    sub(r"v0\.1\.0 → v[0-9.]+ · [0-9]+ 个工具 · [0-9]+\+ 测试",
-        f"v0.1.0 → v{latest} · {tools} 个工具 · 300+ 测试", "og:description 计数")
-    sub(r"从 v0\.1\.0 到 v[0-9.]+：[0-9]+ 个工具、[0-9]+\+ 项测试，持续迭代。",
-        f"从 v0.1.0 到 v{latest}：{tools} 个工具、300+ 项测试，持续迭代。", "中文 hero 计数")
-    sub(r"From v0\.1\.0 to v[0-9.]+: [0-9]+ tools, [0-9]+\+ tests, iterating steadily\.",
-        f"From v0.1.0 to v{latest}: {tools} tools, 300+ tests, iterating steadily.", "英文 hero 计数")
+    sub(r"v0\.1\.0 → v[0-9.]+ · [0-9]+ 个工具 · ([0-9]+\+?) 测试",
+        f"v0.1.0 → v{latest} · {tools} 个工具 · \\g<1> 测试", "og:description 计数")
+    sub(r"从 v0\.1\.0 到 v[0-9.]+：[0-9]+ 个工具、([0-9]+\+?) 项测试，持续迭代。",
+        f"从 v0.1.0 到 v{latest}：{tools} 个工具、\\g<1> 项测试，持续迭代。", "中文 hero 计数")
+    sub(r"From v0\.1\.0 to v[0-9.]+: [0-9]+ tools, ([0-9]+\+?) tests, iterating steadily\.",
+        f"From v0.1.0 to v{latest}: {tools} tools, \\g<1> tests, iterating steadily.", "英文 hero 计数")
     sub(r"Pteropilot 更新日志：从 v0\.1\.0 到 v[0-9.]+",  # 兜底：description 另一形态
         f"Pteropilot 更新日志：从 v0.1.0 到 v{latest}", "meta 标题版本")
     return text, changes

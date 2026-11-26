@@ -7,6 +7,9 @@
 
 退出码：0 = 全部通过；1 = 发现问题（逐条打印）。
 零依赖，只用标准库。
+
+顶层 *.html 之外，games/ 等子目录里的嵌套 HTML 同样校验链接、锚点、
+基础 SEO 元数据与 JSON-LD（嵌套页不参与 sitemap 收录与工具数比对）。
 """
 
 from __future__ import annotations
@@ -176,6 +179,50 @@ def resolve_local(root: Path, page: Path, url: str) -> tuple[Path | None, str]:
     return target, "file"
 
 
+def check_nested_pages(root: Path, nested_files: list[Path]) -> tuple[list[str], list[str]]:
+    """子目录 HTML（games/my-city 介绍页与游戏内页）的链接 / 锚点 / SEO / JSON-LD 检查。
+
+    顶层流程绑定 sitemap.xml 收录与工具数比对：嵌套页有意不进 sitemap
+    （介绍页以目录 URL 收录、游戏内页不收录），也不写工具数，所以单独成检，
+    复用同一套解析与路径规则；相对路径由 resolve_local 按页面自身目录解析。
+    """
+    import json
+
+    errors: list[str] = []
+    warnings: list[str] = []
+    for page in nested_files:
+        rel = page.relative_to(root)
+        p = parse_page(page)
+        if not p.title.strip():
+            errors.append(f"[SEO] {rel}: 缺少 <title>")
+        if "description" not in p.meta:
+            errors.append(f"[SEO] {rel}: 缺少 meta description")
+        if not p.canonical:
+            warnings.append(f"[SEO] {rel}: 缺少 canonical")
+        if "og:title" not in p.meta:
+            warnings.append(f"[SEO] {rel}: 缺少 og:title")
+        if "og:description" not in p.meta:
+            warnings.append(f"[SEO] {rel}: 缺少 og:description")
+        for attr, url in p.links:
+            if not is_local(url):
+                continue
+            target, kind = resolve_local(root, page, url)
+            if kind == "file":
+                if not target.exists():
+                    errors.append(f'[链接] {rel}: {attr}="{url}" 目标不存在')
+            elif kind == "anchor" and attr == "href" and len(url) > 1 and url[1:] not in p.ids:
+                errors.append(f'[锚点] {rel}: href="{url}" 页内没有对应 id/name')
+        raw = read_with_retry(page)
+        for m in re.finditer(
+            r'<script type="application/ld\+json">(.*?)</script>', raw, re.S
+        ):
+            try:
+                json.loads(m.group(1))
+            except json.JSONDecodeError as e:
+                errors.append(f"[JSON-LD] {rel}: 解析失败 {e}")
+    return errors, warnings
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="telson.dev 站点自检")
     # 默认根目录 = 脚本所在仓库（scripts/ 的上一级），而不是当前工作目录：
@@ -197,6 +244,10 @@ def main() -> int:
     if not html_files:
         print(f"❌ 在 {root} 下没有找到 *.html")
         return 1
+
+    # 子目录 HTML（目前是 games/my-city/ 下两页）：不参与 sitemap / 工具数比对，
+    # 但资源改名或移动后同样需要被拦住，不能静默变成线上 404
+    nested_files = sorted(p for p in root.glob("**/*.html") if p.parent != root)
 
     pages: dict[Path, PageParser] = {}
     for f in html_files:
@@ -274,8 +325,13 @@ def main() -> int:
             except json.JSONDecodeError as e:
                 errors.append(f"[JSON-LD] {page.name}: 解析失败 {e}")
 
+    nested_errors, nested_warnings = check_nested_pages(root, nested_files)
+    errors.extend(nested_errors)
+    warnings.extend(nested_warnings)
+
     # 输出
-    print(f"📄 检查 {len(html_files)} 个页面，本地引用 {checked} 个")
+    nested_note = f"，另含子目录 {len(nested_files)} 个嵌套页" if nested_files else ""
+    print(f"📄 检查 {len(html_files)} 个页面{nested_note}，本地引用 {checked} 个")
 
     # 6) 线上部署检查（可选）
     if args.live:

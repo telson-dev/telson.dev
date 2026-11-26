@@ -113,13 +113,37 @@ def collect_text_segments() -> set[str]:
     return segs
 
 
+_JS_UNESCAPE = {"n": "\n", "r": "\r", "t": "\t", "'": "'", '"': '"', "\\": "\\"}
+
+
+def js_escape(s: str) -> str:
+    """转义成单引号 JS 字符串字面量内容。
+
+    文本节点可能跨行（HTML 源码里的换行与缩进），直接写入会让单引号字符串
+    出现裸换行，浏览器与 node --check 都按 SyntaxError 处理；统一转成
+    \n 等转义序列，运行时由 JS 解析回真实换行，norm() 再忽略空白匹配。
+    """
+    return (
+        s.replace("\\", "\\\\")
+        .replace("'", "\\'")
+        .replace("\n", "\\n")
+        .replace("\r", "\\r")
+        .replace("\t", "\\t")
+    )
+
+
+def js_unescape(s: str) -> str:
+    """js_escape 的逆操作：把源码里的转义序列还原成真实字符。"""
+    return re.sub(r"\\(.)", lambda m: _JS_UNESCAPE.get(m.group(1), m.group(1)), s)
+
+
 def existing_tw_keys(js: str) -> set[str]:
     m = re.search(r"var TW_DICT = \{(.*?)\n    \};", js, re.S)
     if not m:
         return set()
     body = m.group(1)
     keys = re.findall(r"^\s*'((?:[^'\\]|\\.)*)':", body, re.M)
-    return {k.replace("\\'", "'").replace("\\\\", "\\") for k in keys}
+    return {js_unescape(k) for k in keys}
 
 
 def main() -> int:
@@ -166,8 +190,8 @@ def main() -> int:
     body = m.group(2)
     lines = []
     for s, tw in missing:
-        kq = s.replace("\\", "\\\\").replace("'", "\\'")
-        tq = tw.replace("\\", "\\\\").replace("'", "\\'")
+        kq = js_escape(s)
+        tq = js_escape(tw)
         lines.append(f"      '{kq}': '{tq}',")
     new_body = body + "\n" + "\n".join(lines)
     js = js[:m.start(2)] + new_body + js[m.end(2):]

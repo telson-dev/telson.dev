@@ -203,6 +203,11 @@ def check_nested_pages(root: Path, nested_files: list[Path]) -> tuple[list[str],
             warnings.append(f"[SEO] {rel}: 缺少 og:title")
         if "og:description" not in p.meta:
             warnings.append(f"[SEO] {rel}: 缺少 og:description")
+        if "og:url" in p.meta and p.canonical and p.meta["og:url"] != p.canonical:
+            errors.append(
+                f"[SEO] {rel}: og:url 与 canonical 不一致"
+                f"（og:url={p.meta['og:url']}，canonical={p.canonical}）"
+            )
         for attr, url in p.links:
             if not is_local(url):
                 continue
@@ -309,8 +314,11 @@ def main() -> int:
             warnings.append(f"[SEO] {page.name}: 缺少 og:title")
         if "og:description" not in p.meta:
             warnings.append(f"[SEO] {page.name}: 缺少 og:description")
-        if "og:url" in p.meta and "canonical" in p.meta:
-            pass
+        if "og:url" in p.meta and p.canonical and p.meta["og:url"] != p.canonical:
+            errors.append(
+                f"[SEO] {page.name}: og:url 与 canonical 不一致"
+                f"（og:url={p.meta['og:url']}，canonical={p.canonical}）"
+            )
 
     # 5) 页内 JSON-LD 合法性（能解析即可）
     import json

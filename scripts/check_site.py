@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""telson.dev 站点自检：本地链接 / 资源引用 / sitemap 一致性 / SEO 元数据 / 页内锚点 / 图片 alt。
+"""telson.dev 站点自检：本地链接 / 资源引用 / sitemap 一致性 / SEO 元数据 / 页内锚点 / 跨页锚点 / 图片 alt。
 
 用法（在站点仓库根目录）：
     python scripts/check_site.py            # 检查当前目录
@@ -182,7 +182,40 @@ def resolve_local(root: Path, page: Path, url: str) -> tuple[Path | None, str]:
     return target, "file"
 
 
-def check_nested_pages(root: Path, nested_files: list[Path]) -> tuple[list[str], list[str]]:
+def check_cross_page_anchors(
+    root: Path, parsed_pages: dict[Path, PageParser]
+) -> list[str]:
+    """跨页锚点：a.html#b 除文件存在外，b 必须是目标页真实存在的 id/name。
+
+    同页 #b 由 main() 的页内锚点检查负责；这里只处理带文件名的片段链接
+    （站内现有 pro.html#film 这类跳转）。目标不是受解析 HTML（目录、缺失文件）
+    时跳过——缺失文件已由链接检查报错，避免同一条坏链报两次。
+    """
+    problems: list[str] = []
+    for page, p in parsed_pages.items():
+        label = page.relative_to(root) if page.parent != root else page.name
+        for attr, url in p.links:
+            if (
+                attr != "href"
+                or not is_local(url)
+                or url.startswith("#")
+                or "#" not in url
+            ):
+                continue
+            clean, _, fragment = url.partition("#")
+            clean = clean.split("?")[0]
+            if not clean or not fragment:
+                continue
+            target = (page.parent / clean).resolve()
+            target_page = parsed_pages.get(target)
+            if target_page is not None and fragment not in target_page.ids:
+                problems.append(
+                    f'[锚点] {label}: href="{url}" 目标页没有对应 id/name'
+                )
+    return problems
+
+
+def check_nested_pages(root: Path, nested_pages: dict[Path, PageParser]) -> tuple[list[str], list[str]]:
     """子目录 HTML（games/my-city 介绍页与游戏内页）的链接 / 锚点 / SEO / JSON-LD / 图片 alt 检查。
 
     顶层流程绑定 sitemap.xml 收录与工具数比对：嵌套页有意不进 sitemap
@@ -193,9 +226,8 @@ def check_nested_pages(root: Path, nested_files: list[Path]) -> tuple[list[str],
 
     errors: list[str] = []
     warnings: list[str] = []
-    for page in nested_files:
+    for page, p in nested_pages.items():
         rel = page.relative_to(root)
-        p = parse_page(page)
         if not p.title.strip():
             errors.append(f"[SEO] {rel}: 缺少 <title>")
         if "description" not in p.meta:
@@ -262,6 +294,10 @@ def main() -> int:
     pages: dict[Path, PageParser] = {}
     for f in html_files:
         pages[f] = parse_page(f)
+    # 嵌套页只解析一次：供 check_nested_pages 复用，并作为跨页锚点的目标索引
+    nested_pages = {f: parse_page(f) for f in nested_files}
+    all_pages = {f.resolve(): p for f, p in pages.items()}
+    all_pages.update({f.resolve(): p for f, p in nested_pages.items()})
 
     # 1) 本地链接 / 资源引用
     checked = 0
@@ -284,6 +320,9 @@ def main() -> int:
             anchor = url[1:]
             if anchor not in p.ids:
                 errors.append(f"[锚点] {page.name}: href=\"#{anchor}\" 页内没有对应 id/name")
+
+    # 2b) 跨页锚点（foo.html#bar 的 bar 必须是目标页真实 id/name；顶层页与嵌套页互为目标）
+    errors.extend(check_cross_page_anchors(root, all_pages))
 
     # 3) sitemap 一致性
     sitemap = root / "sitemap.xml"
@@ -343,7 +382,7 @@ def main() -> int:
             except json.JSONDecodeError as e:
                 errors.append(f"[JSON-LD] {page.name}: 解析失败 {e}")
 
-    nested_errors, nested_warnings = check_nested_pages(root, nested_files)
+    nested_errors, nested_warnings = check_nested_pages(root, nested_pages)
     errors.extend(nested_errors)
     warnings.extend(nested_warnings)
 

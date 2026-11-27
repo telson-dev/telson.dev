@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""telson.dev 站点自检：本地链接 / 资源引用 / sitemap 一致性 / SEO 元数据 / 页内锚点。
+"""telson.dev 站点自检：本地链接 / 资源引用 / sitemap 一致性 / SEO 元数据 / 页内锚点 / 图片 alt。
 
 用法（在站点仓库根目录）：
     python scripts/check_site.py            # 检查当前目录
@@ -40,7 +40,7 @@ SKIP_PREFIXES = ("http://", "https://", "//", "mailto:", "tel:", "javascript:", 
 
 
 class PageParser(HTMLParser):
-    """收集页面里的链接、资源引用、id 与 SEO 元数据。"""
+    """收集页面里的链接、资源引用、id、SEO 元数据与缺 alt 的图片。"""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -49,6 +49,7 @@ class PageParser(HTMLParser):
         self.title = ""
         self.meta: dict[str, str] = {}
         self.canonical = ""
+        self.img_missing_alt: list[str] = []  # 缺 alt 的 <img> src（alt="" 是合法装饰图，不报）
         self._in_title = False
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
@@ -60,6 +61,8 @@ class PageParser(HTMLParser):
         for attr in ("href", "src"):
             if attr in d and d[attr]:
                 self.links.append((attr, d[attr]))
+        if tag == "img" and "alt" not in d:
+            self.img_missing_alt.append(d.get("src", ""))
         if tag == "title":
             self._in_title = True
         if tag == "meta":
@@ -180,7 +183,7 @@ def resolve_local(root: Path, page: Path, url: str) -> tuple[Path | None, str]:
 
 
 def check_nested_pages(root: Path, nested_files: list[Path]) -> tuple[list[str], list[str]]:
-    """子目录 HTML（games/my-city 介绍页与游戏内页）的链接 / 锚点 / SEO / JSON-LD 检查。
+    """子目录 HTML（games/my-city 介绍页与游戏内页）的链接 / 锚点 / SEO / JSON-LD / 图片 alt 检查。
 
     顶层流程绑定 sitemap.xml 收录与工具数比对：嵌套页有意不进 sitemap
     （介绍页以目录 URL 收录、游戏内页不收录），也不写工具数，所以单独成检，
@@ -208,6 +211,8 @@ def check_nested_pages(root: Path, nested_files: list[Path]) -> tuple[list[str],
                 f"[SEO] {rel}: og:url 与 canonical 不一致"
                 f"（og:url={p.meta['og:url']}，canonical={p.canonical}）"
             )
+        for src in p.img_missing_alt:
+            errors.append(f'[a11y] {rel}: 图片缺少 alt 属性（src="{src}"）')
         for attr, url in p.links:
             if not is_local(url):
                 continue
@@ -319,6 +324,11 @@ def main() -> int:
                 f"[SEO] {page.name}: og:url 与 canonical 不一致"
                 f"（og:url={p.meta['og:url']}，canonical={p.canonical}）"
             )
+
+    # 4b) 图片可访问性：所有 <img> 必须带 alt（alt="" 表示纯装饰图，合法）
+    for page, p in pages.items():
+        for src in p.img_missing_alt:
+            errors.append(f'[a11y] {page.name}: 图片缺少 alt 属性（src="{src}"）')
 
     # 5) 页内 JSON-LD 合法性（能解析即可）
     import json

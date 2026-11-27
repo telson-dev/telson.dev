@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""telson.dev 站点自检：本地链接 / 资源引用 / sitemap 一致性 / SEO 元数据 / 页内锚点 / 跨页锚点 / 图片 alt。
+"""telson.dev 站点自检：本地链接 / 资源引用 / sitemap 一致性 / SEO 元数据 / 页内锚点 / 跨页锚点 / 重复 id / 图片 alt。
 
 用法（在站点仓库根目录）：
     python scripts/check_site.py            # 检查当前目录
@@ -18,6 +18,7 @@ import argparse
 import re
 import sys
 import time
+from collections import Counter
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlparse
@@ -46,18 +47,26 @@ class PageParser(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.links: list[tuple[str, str]] = []  # (attr, value)
         self.ids: set[str] = set()
+        self.id_occurrences: list[str] = []  # id/锚点 name 按出现顺序记录，set 会把重复 id 静默吞掉
         self.title = ""
         self.meta: dict[str, str] = {}
         self.canonical = ""
         self.img_missing_alt: list[str] = []  # 缺 alt 的 <img> src（alt="" 是合法装饰图，不报）
         self._in_title = False
 
+    @property
+    def duplicate_ids(self) -> list[str]:
+        """同一页出现多次的 id/name：重复 id 是非法 HTML，#锚点 跳转到哪个元素会变得不确定。"""
+        return sorted(name for name, n in Counter(self.id_occurrences).items() if n > 1)
+
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         d = {k: (v or "") for k, v in attrs}
         if "id" in d:
             self.ids.add(d["id"])
+            self.id_occurrences.append(d["id"])
         if "name" in d and tag == "a":
             self.ids.add(d["name"])
+            self.id_occurrences.append(d["name"])
         for attr in ("href", "src"):
             if attr in d and d[attr]:
                 self.links.append((attr, d[attr]))
@@ -228,6 +237,8 @@ def check_nested_pages(root: Path, nested_pages: dict[Path, PageParser]) -> tupl
     warnings: list[str] = []
     for page, p in nested_pages.items():
         rel = page.relative_to(root)
+        for dup in p.duplicate_ids:
+            errors.append(f'[锚点] {rel}: id/name="{dup}" 在同一页重复定义')
         if not p.title.strip():
             errors.append(f"[SEO] {rel}: 缺少 <title>")
         if "description" not in p.meta:
@@ -323,6 +334,11 @@ def main() -> int:
 
     # 2b) 跨页锚点（foo.html#bar 的 bar 必须是目标页真实 id/name；顶层页与嵌套页互为目标）
     errors.extend(check_cross_page_anchors(root, all_pages))
+
+    # 2c) 重复 id/name（set 去重发现不了；非法 HTML，#锚点 跳转到哪个元素不确定）
+    for page, p in pages.items():
+        for dup in p.duplicate_ids:
+            errors.append(f'[锚点] {page.name}: id/name="{dup}" 在同一页重复定义')
 
     # 3) sitemap 一致性
     sitemap = root / "sitemap.xml"

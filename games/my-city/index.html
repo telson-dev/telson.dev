@@ -37,12 +37,18 @@
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
     </button>
     <nav class="nav__links" id="nav-links" aria-label="主导航">
-      <a class="nav__link" href="../../index.html">首页</a>
-      <a class="nav__link" href="../../projects.html">作品</a>
+      <a class="nav__link" href="../../index.html" data-zh="首页" data-zh-tw="首頁" data-en="Home">首页</a>
+      <a class="nav__link" href="../../projects.html" data-zh="作品" data-zh-tw="作品" data-en="Work">作品</a>
       <a class="nav__link" href="../../pteropilot.html">Pteropilot</a>
-      <a class="nav__link" href="../../pro.html">Pteropilot Pro</a>
-      <a class="nav__link" href="../../sitemap.html">网站地图</a>
-      <a class="nav__link nav__link--cta" href="./" aria-current="page">我的城市</a>
+      <a class="nav__link" href="../../pro.html">Pteropilot Pro <span class="nav-new" data-zh="新" data-zh-tw="新" data-en="NEW">新</span></a>
+      <a class="nav__link" href="./" aria-current="page" data-zh="我的城市" data-zh-tw="我的城市" data-en="My City">我的城市 <span class="nav-new" data-zh="新" data-zh-tw="新" data-en="NEW">新</span></a>
+      <a class="nav__link" href="../../sitemap.html" data-zh="网站地图" data-zh-tw="網站地圖" data-en="Site map">网站地图</a>
+      <div class="lang-toggle" role="group" aria-label="语言 / Language">
+        <button type="button" data-lang="zh" aria-pressed="true">中</button>
+        <button type="button" data-lang="zh-TW" aria-pressed="false">繁</button>
+        <button type="button" data-lang="en" aria-pressed="false">EN</button>
+      </div>
+      <a class="nav__link nav__link--cta" href="../../services.html" data-zh="接单 · 找我干活" data-zh-tw="接單 · 找我幹活" data-en="Hire me">接单 · 找我干活</a>
     </nav>
   </div>
 </header>
@@ -235,12 +241,17 @@
   <div class="wrap footer__inner">
     <span>© <span data-year>2026</span> telson.dev · 手写静态站，无框架无依赖</span>
     <span>
-      <a href="../../index.html">首页</a> ·
-      <a href="../../projects.html">作品</a> ·
-      <a href="../../pteropilot.html">Pteropilot</a> ·
+      <a href="../../index.html" data-zh="首页" data-zh-tw="首頁" data-en="Home">首页</a> ·
+      <a href="../../projects.html" data-zh="作品" data-zh-tw="作品" data-en="Work">作品</a> ·
+      <a href="../../pteropilot.html" data-zh="Pteropilot（开源版）" data-zh-tw="Pteropilot（開源版）" data-en="Pteropilot (open source)">Pteropilot（开源版）</a> ·
+      <a href="../../alerts.html" data-zh="崩服告警" data-zh-tw="崩服告警" data-en="Alerts">崩服告警</a> ·
       <a href="../../pro.html">Pteropilot Pro</a> ·
-      <a href="../../services.html">接单</a> ·
-      <a href="../../sitemap.html">网站地图</a>
+      <a href="../../tutorial.html" data-zh="教程" data-zh-tw="教學" data-en="Tutorial">教程</a> ·
+      <a href="../../changelog.html" data-zh="更新日志" data-zh-tw="更新日誌" data-en="Changelog">更新日志</a> ·
+      <a href="../../pro-guide.html" data-zh="Pro 使用指南" data-zh-tw="Pro 使用指南" data-en="Pro guide">Pro 使用指南</a> ·
+      <a href="../../services.html" data-zh="接单" data-zh-tw="接單" data-en="Hire me">接单</a> ·
+      <a href="../../sitemap.html" data-zh="网站地图" data-zh-tw="網站地圖" data-en="Site map">网站地图</a> ·
+      <a href="https://github.com/telson-dev" target="_blank" rel="noopener">GitHub</a>
     </span>
   </div>
 </footer>

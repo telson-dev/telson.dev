@@ -7,19 +7,20 @@
 
   var G = CM.game;
 
-  /* 顶栏小徽标：本机 / 云端 状态 */
-  function badge(text, kind) {
+  /* 顶栏小徽标：挂在右侧按钮区，不挤占时钟列的固定宽度 */
+  function badge(text, kind, title) {
     var el = document.getElementById('cloudState');
     if (!el) {
-      var host = document.querySelector('#topbar .clock') || document.querySelector('#topbar');
-      if (!host) return;
+      var host = document.querySelector('#topbar .topbtns') || document.querySelector('#topbar');
       el = document.createElement('div');
       el.id = 'cloudState';
       el.className = 'cloud-state';
-      host.appendChild(el);
+      if (host.classList && host.classList.contains('topbtns')) host.insertBefore(el, host.firstChild);
+      else host.appendChild(el);
     }
     el.textContent = text;
     el.className = 'cloud-state' + (kind ? ' cloud-state--' + kind : '');
+    el.title = title || text;
   }
 
   CM.ui.cloudBadge = function (kind) {
@@ -41,7 +42,7 @@
           return;
         }
 
-        badge('已登录 ' + G.cloudUser.username, 'ok');
+        badge('已登录 ' + G.cloudUser.username, 'ok', '云端账号：' + G.cloudUser.username);
 
         var q = new URLSearchParams(location.search);
         var saveId = q.get('save') || q.get('slot');

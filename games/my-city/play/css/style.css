@@ -364,6 +364,8 @@ button{font-family:inherit;color:inherit;cursor:pointer;border:0;background:none
 .cloud-state{
   font-size:10.5px;padding:3px 9px;border-radius:20px;letter-spacing:.3px;
   border:1px solid rgba(255,255,255,.14);color:#8fa6b8;white-space:nowrap;
+  max-width:150px;overflow:hidden;text-overflow:ellipsis;
+  display:flex;align-items:center;height:30px;box-sizing:border-box;
 }
 .cloud-state--ok{border-color:rgba(96,206,150,.42);color:#7fdcaa}
 .cloud-state--err{border-color:rgba(226,120,110,.45);color:#f0a1a1}

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""telson.dev 站点自检：本地链接 / 资源引用 / sitemap 一致性 / SEO 元数据 / 页内锚点 / 跨页锚点 / 重复 id / 图片 alt。
+"""telson.dev 站点自检：本地链接 / 资源引用 / sitemap 一致性（xml 与人工导航地图双向比对）/ SEO 元数据 / 页内锚点 / 跨页锚点 / 重复 id / 图片 alt。
 
 用法（在站点仓库根目录）：
     python scripts/check_site.py            # 检查当前目录
@@ -224,6 +224,60 @@ def check_cross_page_anchors(
     return problems
 
 
+# 两份 sitemap 的约定差异：导航地图页不把自己列为卡片；游戏内页 play/ 有意不进搜索引擎 sitemap
+SITEMAP_XML_ONLY_EXPECTED = {"sitemap.html"}
+SITEMAP_HTML_ONLY_EXPECTED = {"games/my-city/play/index.html"}
+
+
+def normalize_sitemap_href(href: str) -> str:
+    """把 sitemap 条目的 URL/相对路径规范化为仓库内 POSIX 相对文件路径。
+
+    根 URL（/）与目录 URL（games/my-city/）统一落到对应 index.html，
+    让 sitemap.xml 的绝对 URL 与 sitemap.html 的相对 href 可直接比较。
+    """
+    rel = urlparse(href).path.lstrip("/")
+    if not rel:
+        return "index.html"
+    if rel.endswith("/"):
+        rel += "index.html"
+    return rel
+
+
+def check_sitemap_html_consistency(root: Path, xml_rels: set[str]) -> list[str]:
+    """sitemap.html（人工导航地图）与 sitemap.xml（机器可读）规范化后双向比对。
+
+    只取 main 里的 card 链接（导航/页脚的整站铬片链接不参与）；两份地图各有
+    一处模块常量声明的约定差异，其余页面必须一一对应，新增/改名页面只改一份
+    地图时在这里被拦住。
+    """
+    html_map = root / "sitemap.html"
+    if not html_map.exists():
+        return [f"[sitemap] 未找到 {html_map.name}，无法与 sitemap.xml 做双向一致性检查"]
+
+    card_hrefs: list[str] = []
+    raw = read_with_retry(html_map)
+    for tag in re.findall(r"<a\s[^>]*>", raw):
+        if not re.search(r'class="[^"]*\bcard\b[^"]*"', tag):
+            continue
+        m = re.search(r'href="([^"]+)"', tag)
+        if not m or not is_local(m.group(1)):
+            continue
+        card_hrefs.append(m.group(1).split("?")[0].split("#")[0])
+
+    html_paths = {normalize_sitemap_href(h) for h in card_hrefs}
+    xml_paths = {normalize_sitemap_href(h) for h in xml_rels}
+
+    problems: list[str] = []
+    for rel in sorted((xml_paths - html_paths) - SITEMAP_XML_ONLY_EXPECTED):
+        problems.append(f"[sitemap] sitemap.xml 收录了 {rel}，但 sitemap.html 卡片未列出")
+    for rel in sorted((html_paths - xml_paths) - SITEMAP_HTML_ONLY_EXPECTED):
+        problems.append(f"[sitemap] sitemap.html 卡片列出了 {rel}，但 sitemap.xml 未收录")
+    for rel in sorted(html_paths | xml_paths):
+        if not (root / rel).exists():
+            problems.append(f"[sitemap] 规范化目标 {rel} 在仓库中不存在")
+    return problems
+
+
 def check_nested_pages(root: Path, nested_pages: dict[Path, PageParser]) -> tuple[list[str], list[str]]:
     """子目录 HTML（games/my-city 介绍页与游戏内页）的链接 / 锚点 / SEO / JSON-LD / 图片 alt 检查。
 
@@ -357,6 +411,8 @@ def main() -> int:
                 continue
             if f.name not in sm_paths:
                 errors.append(f"[sitemap] {f.name} 未收录进 sitemap.xml")
+        # 3b) sitemap.html 人工导航地图与 sitemap.xml 双向一致性（目录 URL 规范化后比对）
+        errors.extend(check_sitemap_html_consistency(root, sm_paths))
     else:
         warnings.append("[sitemap] 未找到 sitemap.xml")
 

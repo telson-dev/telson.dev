@@ -29,14 +29,15 @@
     }
   }
 
-  function slotLabel(slot) {
-    return slot === 'auto' ? '自动存档' : '存档 ' + slot;
+  function slotLabel(s) {
+    if (s.id === 'auto') return '自动存档';
+    return s.name || '未命名存档';
   }
 
   function renderGuest(note) {
     body.innerHTML =
       '<p class="muted" style="font-size:13.5px;margin:0">' +
-      (note || '尚未登录。登录后这里会列出你在云端的存档，可以直接读档继续。') +
+      (note || '尚未登录。登录后这里会列出你在云端的全部存档，可以直接读档继续。') +
       '</p>';
   }
 
@@ -44,13 +45,13 @@
     var head = '<p class="auth-user">已登录：<strong>' + escapeHtml(user.username) + '</strong>' +
       ' <button type="button" class="linkbtn" id="btnLogout">退出</button></p>';
     if (!saves.length) {
-      body.innerHTML = head + '<p class="muted" style="font-size:13.5px;margin:10px 0 0">云端还没有存档。进入游戏后会自动同步。</p>';
+      body.innerHTML = head + '<p class="muted" style="font-size:13.5px;margin:10px 0 0">云端还没有存档。进入游戏后新建存档会自动同步。</p>';
     } else {
       var rows = saves.map(function (s) {
         return '<div class="save-row">' +
-          '<span class="save-slot">' + escapeHtml(slotLabel(s.slot)) + '</span>' +
+          '<span class="save-slot">' + escapeHtml(slotLabel(s)) + '</span>' +
           '<span class="save-size">' + Math.round(s.bytes / 1024) + ' KB · ' + fmtTime(s.updatedAt) + '</span>' +
-          '<a class="save-go" href="play/?slot=' + encodeURIComponent(s.slot) + '">继续游玩 →</a>' +
+          '<a class="save-go" href="play/?save=' + encodeURIComponent(s.id) + '">继续游玩 →</a>' +
           '</div>';
       }).join('');
       body.innerHTML = head + rows;

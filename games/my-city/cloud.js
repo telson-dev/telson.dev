@@ -86,11 +86,14 @@
     },
 
     saves: function () { return req('GET', '/saves'); },
-    load: function (slot) { return req('GET', '/saves/' + encodeURIComponent(slot)); },
-    save: function (slot, data, meta) {
-      return req('PUT', '/saves/' + encodeURIComponent(slot), { data: data, meta: meta || {} });
+    load: function (id) { return req('GET', '/saves/' + encodeURIComponent(id)); },
+    save: function (id, data, meta, name) {
+      return req('PUT', '/saves/' + encodeURIComponent(id), { data: data, meta: meta || {}, name: name || '' });
     },
-    del: function (slot) { return req('DELETE', '/saves/' + encodeURIComponent(slot)); }
+    rename: function (id, name) {
+      return req('PATCH', '/saves/' + encodeURIComponent(id), { name: name });
+    },
+    del: function (id) { return req('DELETE', '/saves/' + encodeURIComponent(id)); }
   };
 
   window.MCCloud = Cloud;

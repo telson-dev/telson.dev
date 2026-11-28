@@ -1,6 +1,6 @@
 /* 游戏启动时的云端接线：
    1) 查询登录状态（未登录就纯本机存档，不影响游戏）
-   2) 地址栏带 ?slot= 时，直接从云端读该槽位
+   2) 地址栏带 ?save=（兼容旧 ?slot=）时，直接从云端读该存档
    3) 顶部显示云端同步状态小徽标 */
 (function () {
   if (!window.CM || !CM.game || !window.MCCloud) return;
@@ -44,9 +44,9 @@
         badge('已登录 ' + G.cloudUser.username, 'ok');
 
         var q = new URLSearchParams(location.search);
-        var slot = q.get('slot');
-        if (slot) {
-          G.loadCloud(slot).then(function (ok) {
+        var saveId = q.get('save') || q.get('slot');
+        if (saveId) {
+          G.loadCloud(saveId).then(function (ok) {
             if (ok) {
               badge('已载入云端存档', 'ok');
             } else {

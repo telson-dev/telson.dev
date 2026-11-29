@@ -51,6 +51,9 @@ MIN_LEN, MAX_LEN = 4, 400
 
 # 与 main.js 的 TreeWalker 保持一致：这些标签内的文本不经过 DICT/TW_DICT 翻译
 SKIP_TAGS = {"script", "style", "code", "pre", "textarea"}
+# 运行时 TreeWalker 只遍历 document.body，<head> 子树（title/meta 等）不参与文本
+# 翻译；采集器若把 head 内文本也算进来，会把 <title> 文案生成成运行时永不可达的死词条。
+NON_BODY_TAGS = {"head"}
 
 
 class _TextNodeCollector(HTMLParser):
@@ -71,7 +74,11 @@ class _TextNodeCollector(HTMLParser):
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         attr_names = {name for name, _ in attrs}
-        skipped = tag in SKIP_TAGS or ("data-zh" in attr_names and "data-en" in attr_names)
+        skipped = (
+            tag in SKIP_TAGS
+            or tag in NON_BODY_TAGS
+            or ("data-zh" in attr_names and "data-en" in attr_names)
+        )
         self._stack.append((tag, skipped))
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:

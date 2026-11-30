@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""telson.dev 站点自检：本地链接 / 资源引用 / sitemap 一致性（xml 与人工导航地图双向比对）/ SEO 元数据 / 页内锚点 / 跨页锚点 / 重复 id / 图片 alt。
+"""telson.dev 站点自检：本地链接 / 资源引用 / sitemap 一致性（xml 与人工导航地图双向比对）/ SEO 元数据 / 页内锚点 / 跨页锚点 / 重复 id / 图片 alt / og:image 取值。
 
 用法（在站点仓库根目录）：
     python scripts/check_site.py            # 检查当前目录
@@ -278,6 +278,40 @@ def check_sitemap_html_consistency(root: Path, xml_rels: set[str]) -> list[str]:
     return problems
 
 
+def check_og_image_values(
+    root: Path, parsed_pages: dict[Path, PageParser], base_url: str
+) -> list[str]:
+    """og:image 取值校验：必须是绝对 http(s) URL，指向本站的图片本地必须存在。
+
+    SEO 段只查「有没有写 og:image」，这里查「写得对不对」：
+    - 微信 / Telegram 等社交爬虫不认相对路径，content="assets/x.jpg" 会静默丢缩略图；
+    - 指向本站域名的绝对 URL 要能映射回仓库文件，图片改名/移动后在这里拦住线上破图；
+    - 外站域名（CDN/图床）离线无法核验文件，只校验 URL 形态。
+    """
+    problems: list[str] = []
+    base_host = urlparse(base_url).netloc
+    for page, p in parsed_pages.items():
+        og_image = p.meta.get("og:image")
+        if not og_image:
+            continue  # 缺 og:image 已由 SEO 检查报出，这里不重复
+        label = page.name if page.parent == root else str(page.relative_to(root))
+        parsed = urlparse(og_image)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            problems.append(
+                f'[SEO] {label}: og:image="{og_image}" 必须是绝对 http(s) URL'
+                "（社交爬虫无法解析相对路径，分享会没有缩略图）"
+            )
+            continue
+        if parsed.netloc == base_host:
+            rel_path = parsed.path.lstrip("/")
+            if not (root / rel_path).exists():
+                problems.append(
+                    f'[SEO] {label}: og:image 指向本站 {og_image}，'
+                    f"但本地文件 {rel_path} 不存在"
+                )
+    return problems
+
+
 def check_nested_pages(root: Path, nested_pages: dict[Path, PageParser]) -> tuple[list[str], list[str]]:
     """子目录 HTML（games/my-city 介绍页与游戏内页）的链接 / 锚点 / SEO / JSON-LD / 图片 alt 检查。
 
@@ -459,6 +493,9 @@ def main() -> int:
     nested_errors, nested_warnings = check_nested_pages(root, nested_pages)
     errors.extend(nested_errors)
     warnings.extend(nested_warnings)
+
+    # 4c) og:image 取值校验（顶层页 + 嵌套页一起；存在性由前面的 SEO 段负责）
+    errors.extend(check_og_image_values(root, all_pages, args.base_url))
 
     # 输出
     nested_note = f"，另含子目录 {len(nested_files)} 个嵌套页" if nested_files else ""

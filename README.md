@@ -140,7 +140,7 @@ nginx -t && systemctl reload nginx
 ## 自检清单（改完跑一遍）
 
 ```powershell
-# 自动化检查（本地链接/资源、页内锚点、sitemap 一致性、SEO 元数据、JSON-LD；加 --live 再查线上部署）
+# 自动化检查（本地链接/资源、页内锚点、sitemap 一致性、SEO 元数据、og:image 取值、JSON-LD；加 --live 再查线上部署）
 python scripts/check_site.py
 python scripts/check_site.py --live
 ```

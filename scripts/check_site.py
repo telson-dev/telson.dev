@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""telson.dev 站点自检：本地链接 / 资源引用 / sitemap 一致性（xml 与人工导航地图双向比对）/ SEO 元数据 / 页内锚点 / 跨页锚点 / 重复 id / 图片 alt / og:image 取值。
+"""telson.dev 站点自检：本地链接 / 资源引用 / sitemap 一致性（xml 与人工导航地图双向比对）/ SEO 元数据 / 页内锚点 / 跨页锚点 / 重复 id / 图片 alt / og:image 取值 / 新窗口 rel="noopener" 安全。
 
 用法（在站点仓库根目录）：
     python scripts/check_site.py            # 检查当前目录
@@ -52,6 +52,7 @@ class PageParser(HTMLParser):
         self.meta: dict[str, str] = {}
         self.canonical = ""
         self.img_missing_alt: list[str] = []  # 缺 alt 的 <img> src（alt="" 是合法装饰图，不报）
+        self.unsafe_blank_targets: list[str] = []  # target="_blank" 但 rel 缺 noopener 的 <a> href
         self._in_title = False
 
     @property
@@ -72,6 +73,11 @@ class PageParser(HTMLParser):
                 self.links.append((attr, d[attr]))
         if tag == "img" and "alt" not in d:
             self.img_missing_alt.append(d.get("src", ""))
+        if tag == "a" and d.get("target", "").lower() == "_blank":
+            # 反向标签劫持（tabnabbing）防护：新窗口打开的页面可经 window.opener 改写来源页。
+            # 现代浏览器对 target=_blank 默认 noopener，但显式声明兼容旧浏览器；全站外链既已遵守，此检查只做回归守护。
+            if "noopener" not in d.get("rel", "").split():
+                self.unsafe_blank_targets.append(d.get("href", ""))
         if tag == "title":
             self._in_title = True
         if tag == "meta":
@@ -344,6 +350,11 @@ def check_nested_pages(root: Path, nested_pages: dict[Path, PageParser]) -> tupl
             )
         for src in p.img_missing_alt:
             errors.append(f'[a11y] {rel}: 图片缺少 alt 属性（src="{src}"）')
+        for href in p.unsafe_blank_targets:
+            errors.append(
+                f'[安全] {rel}: target="_blank" 链接缺少 rel="noopener"'
+                f'（href="{href}"，存在反向标签劫持 tabnabbing 风险）'
+            )
         for attr, url in p.links:
             if not is_local(url):
                 continue
@@ -476,6 +487,14 @@ def main() -> int:
     for page, p in pages.items():
         for src in p.img_missing_alt:
             errors.append(f'[a11y] {page.name}: 图片缺少 alt 属性（src="{src}"）')
+
+    # 4d) 新窗口安全：target="_blank" 的 <a> 必须显式 rel="noopener"（反向标签劫持回归守护）
+    for page, p in pages.items():
+        for href in p.unsafe_blank_targets:
+            errors.append(
+                f'[安全] {page.name}: target="_blank" 链接缺少 rel="noopener"'
+                f'（href="{href}"，存在反向标签劫持 tabnabbing 风险）'
+            )
 
     # 5) 页内 JSON-LD 合法性（能解析即可）
     import json

@@ -430,6 +430,8 @@ def main() -> int:
             warnings.append(f"[SEO] {page.name}: 缺少 og:title")
         if "og:description" not in p.meta:
             warnings.append(f"[SEO] {page.name}: 缺少 og:description")
+        if "og:image" not in p.meta:
+            warnings.append(f"[SEO] {page.name}: 缺少 og:image（社交/IM 分享无缩略图）")
         if "og:url" in p.meta and p.canonical and p.meta["og:url"] != p.canonical:
             errors.append(
                 f"[SEO] {page.name}: og:url 与 canonical 不一致"

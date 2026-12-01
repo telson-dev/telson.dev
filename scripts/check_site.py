@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""telson.dev 站点自检：本地链接 / 资源引用 / sitemap 一致性（xml 与人工导航地图双向比对）/ SEO 元数据 / 页内锚点 / 跨页锚点 / 重复 id / 图片 alt / og:image 取值 / 新窗口 rel="noopener" 安全。
+"""telson.dev 站点自检：本地链接 / 资源引用 / sitemap 一致性（xml 与人工导航地图双向比对）/ SEO 元数据 / 页内锚点 / 跨页锚点 / 重复 id / 图片 alt / og:image 取值 / 新窗口 rel="noopener" 安全 / 共享脚本 defer 一致性。
 
 用法（在站点仓库根目录）：
     python scripts/check_site.py            # 检查当前目录
@@ -53,6 +53,7 @@ class PageParser(HTMLParser):
         self.canonical = ""
         self.img_missing_alt: list[str] = []  # 缺 alt 的 <img> src（alt="" 是合法装饰图，不报）
         self.unsafe_blank_targets: list[str] = []  # target="_blank" 但 rel 缺 noopener 的 <a> href
+        self.scripts: list[tuple[str, bool]] = []  # 外部 <script src>：(src, 是否带 defer)
         self._in_title = False
 
     @property
@@ -78,6 +79,9 @@ class PageParser(HTMLParser):
             # 现代浏览器对 target=_blank 默认 noopener，但显式声明兼容旧浏览器；全站外链既已遵守，此检查只做回归守护。
             if "noopener" not in d.get("rel", "").split():
                 self.unsafe_blank_targets.append(d.get("href", ""))
+        if tag == "script" and d.get("src"):
+            # 外部脚本记录是否带 defer；内联脚本无 src，不参与加载约定检查
+            self.scripts.append((d["src"], "defer" in d))
         if tag == "title":
             self._in_title = True
         if tag == "meta":
@@ -318,6 +322,32 @@ def check_og_image_values(
     return problems
 
 
+SHARED_SCRIPT_SUFFIX = "assets/js/main.js"
+
+
+def check_shared_script_defer(
+    root: Path, parsed_pages: dict[Path, PageParser]
+) -> list[str]:
+    """全站共享脚本 assets/js/main.js 的 <script> 必须显式带 defer（加载约定一致性守护）。
+
+    背景：该脚本被 11 个顶层页与 games/my-city 介绍页共用，曾出现单页漏写 defer、
+    其余页面都带的漂移。现状标签都放在 </body> 前，defer 功能上近乎等价，但统一写法
+    可在日后有人把标签挪进 <head> 时避免变成阻塞解析的同步脚本。游戏内页 play/ 自带的
+    js/main.js 等有序引擎脚本路径不同（不以 assets/js/main.js 结尾），不在匹配范围。
+    """
+    problems: list[str] = []
+    for page, p in parsed_pages.items():
+        label = page.name if page.parent == root else str(page.relative_to(root))
+        for src, has_defer in p.scripts:
+            clean = src.split("?")[0].split("#")[0]
+            if clean.endswith(SHARED_SCRIPT_SUFFIX) and not has_defer:
+                problems.append(
+                    f'[脚本] {label}: 共享脚本 <script src="{src}"> 缺少 defer'
+                    "（全站 main.js 加载约定需统一，防止标签移入 head 后阻塞渲染）"
+                )
+    return problems
+
+
 def check_nested_pages(root: Path, nested_pages: dict[Path, PageParser]) -> tuple[list[str], list[str]]:
     """子目录 HTML（games/my-city 介绍页与游戏内页）的链接 / 锚点 / SEO / JSON-LD / 图片 alt 检查。
 
@@ -495,6 +525,9 @@ def main() -> int:
                 f'[安全] {page.name}: target="_blank" 链接缺少 rel="noopener"'
                 f'（href="{href}"，存在反向标签劫持 tabnabbing 风险）'
             )
+
+    # 4e) 共享脚本加载约定：引用 assets/js/main.js 的 <script> 必须带 defer（顶层页 + 嵌套页一起）
+    errors.extend(check_shared_script_defer(root, all_pages))
 
     # 5) 页内 JSON-LD 合法性（能解析即可）
     import json

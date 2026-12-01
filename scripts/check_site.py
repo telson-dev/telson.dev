@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""telson.dev 站点自检：本地链接 / 资源引用 / sitemap 一致性（xml 与人工导航地图双向比对）/ SEO 元数据 / 页内锚点 / 跨页锚点 / 重复 id / 图片 alt / og:image 取值 / 新窗口 rel="noopener" 安全 / 共享脚本 defer 一致性。
+"""telson.dev 站点自检：本地链接 / 资源引用 / sitemap 一致性（xml 与人工导航地图双向比对）/ SEO 元数据 / 页内锚点 / 跨页锚点 / 重复 id / 图片 alt / og:image 取值 / 新窗口 rel="noopener" 安全 / 共享脚本 defer 一致性 / favicon 三件套（apple-touch-icon）一致性。
 
 用法（在站点仓库根目录）：
     python scripts/check_site.py            # 检查当前目录
@@ -54,6 +54,7 @@ class PageParser(HTMLParser):
         self.img_missing_alt: list[str] = []  # 缺 alt 的 <img> src（alt="" 是合法装饰图，不报）
         self.unsafe_blank_targets: list[str] = []  # target="_blank" 但 rel 缺 noopener 的 <a> href
         self.scripts: list[tuple[str, bool]] = []  # 外部 <script src>：(src, 是否带 defer)
+        self.icon_rels: list[str] = []  # <link> 中含 icon 的 rel 值（icon/apple-touch-icon），favicon 三件套守护用
         self._in_title = False
 
     @property
@@ -88,8 +89,12 @@ class PageParser(HTMLParser):
             key = d.get("property") or d.get("name") or ""
             if key and "content" in d:
                 self.meta[key] = d["content"]
-        if tag == "link" and d.get("rel") == "canonical":
-            self.canonical = d.get("href", "")
+        if tag == "link":
+            rel = d.get("rel", "")
+            if rel == "canonical":
+                self.canonical = d.get("href", "")
+            if "icon" in rel:  # icon / shortcut icon / apple-touch-icon 都收
+                self.icon_rels.append(rel)
 
     def handle_endtag(self, tag: str) -> None:
         if tag == "title":
@@ -348,6 +353,25 @@ def check_shared_script_defer(
     return problems
 
 
+def check_apple_touch_icon(root: Path, parsed_pages: dict[Path, PageParser]) -> list[str]:
+    """favicon 三件套守护：声明了 rel="icon" 的页面必须同时给 rel="apple-touch-icon"。
+
+    背景：顶层 11 页统一是 icon.svg + icon.png + apple-touch-icon.png 三件套，
+    games/my-city 两个嵌套页曾只写前两个，iOS「添加到主屏幕」时只能拿网页截图当图标。
+    只检查已声明 favicon 的页面；完全无图标的页面不属于本检查的漂移场景。
+    """
+    problems: list[str] = []
+    for page, p in parsed_pages.items():
+        label = page.name if page.parent == root else str(page.relative_to(root))
+        rels = set(p.icon_rels)
+        if "icon" in rels and "apple-touch-icon" not in rels:
+            problems.append(
+                f'[图标] {label}: 已声明 rel="icon" 但缺少 rel="apple-touch-icon"'
+                "（iOS 添加到主屏幕无图标，全站 favicon 三件套需统一）"
+            )
+    return problems
+
+
 def check_nested_pages(root: Path, nested_pages: dict[Path, PageParser]) -> tuple[list[str], list[str]]:
     """子目录 HTML（games/my-city 介绍页与游戏内页）的链接 / 锚点 / SEO / JSON-LD / 图片 alt 检查。
 
@@ -528,6 +552,9 @@ def main() -> int:
 
     # 4e) 共享脚本加载约定：引用 assets/js/main.js 的 <script> 必须带 defer（顶层页 + 嵌套页一起）
     errors.extend(check_shared_script_defer(root, all_pages))
+
+    # 4f) favicon 三件套：声明 rel="icon" 的页面必须带 apple-touch-icon（顶层页 + 嵌套页一起）
+    errors.extend(check_apple_touch_icon(root, all_pages))
 
     # 5) 页内 JSON-LD 合法性（能解析即可）
     import json

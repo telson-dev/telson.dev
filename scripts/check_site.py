@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""telson.dev 站点自检：本地链接 / 资源引用 / sitemap 一致性（xml 与人工导航地图双向比对）/ SEO 元数据 / 页内锚点 / 跨页锚点 / 重复 id / 图片 alt / og:image 取值 / 新窗口 rel="noopener" 安全 / 共享脚本 defer 一致性 / favicon 三件套（apple-touch-icon）一致性 / head 基础元信息（html lang、charset、viewport）。
+"""telson.dev 站点自检：本地链接 / 资源引用 / sitemap 一致性（xml 与人工导航地图双向比对）/ SEO 元数据 / 页内锚点 / 跨页锚点 / 重复 id / 图片 alt / og:image 取值 / 新窗口 rel="noopener" 安全 / 共享脚本 defer 一致性 / favicon 三件套（apple-touch-icon）一致性 / head 基础元信息（html lang、charset、viewport）/ h1 唯一性（每页恰好一个 <h1>）。
 
 用法（在站点仓库根目录）：
     python scripts/check_site.py            # 检查当前目录
@@ -57,6 +57,7 @@ class PageParser(HTMLParser):
         self.icon_rels: list[str] = []  # <link> 中含 icon 的 rel 值（icon/apple-touch-icon），favicon 三件套守护用
         self.has_charset = False  # 是否声明 <meta charset>，head 基础元信息守护用
         self.html_lang = ""  # <html lang> 原值；空串表示缺声明，head 基础元信息守护用
+        self.h1_count = 0  # <h1> 出现次数，h1 唯一性守护用（每页应恰好一个）
         self._in_title = False
 
     @property
@@ -79,6 +80,9 @@ class PageParser(HTMLParser):
                 self.links.append((attr, d[attr]))
         if tag == "img" and "alt" not in d:
             self.img_missing_alt.append(d.get("src", ""))
+        if tag == "h1":
+            # h1 唯一性守护：只数 <h1> 起始标签，h2-h6 不参与，页面大纲顶级标题应恰好一个
+            self.h1_count += 1
         if tag == "a" and d.get("target", "").lower() == "_blank":
             # 反向标签劫持（tabnabbing）防护：新窗口打开的页面可经 window.opener 改写来源页。
             # 现代浏览器对 target=_blank 默认 noopener，但显式声明兼容旧浏览器；全站外链既已遵守，此检查只做回归守护。
@@ -407,6 +411,30 @@ def check_head_essentials(root: Path, parsed_pages: dict[Path, PageParser]) -> l
     return problems
 
 
+def check_single_h1(root: Path, parsed_pages: dict[Path, PageParser]) -> list[str]:
+    """h1 唯一性守护：每个页面必须恰好有一个 <h1>（0 个或多个都拦截）。
+
+    背景：<h1> 是页面大纲的顶级标题，屏幕阅读器靠它快速定位主内容，搜索引擎也把
+    唯一 h1 作为页面主题的强信号。全站 13 个页面（11 顶层 + games/my-city 两嵌套页）
+    现状都恰好一个；新页面从模板复制时容易漏写（0 个）或把区块标题误提成 h1（多个），
+    这里做纯回归守护。
+    """
+    problems: list[str] = []
+    for page, p in parsed_pages.items():
+        label = page.name if page.parent == root else str(page.relative_to(root))
+        if p.h1_count == 0:
+            problems.append(
+                f"[SEO] {label}: 缺少 <h1>（页面没有顶级标题，"
+                "屏幕阅读器无法定位主内容，搜索引擎缺少主题强信号）"
+            )
+        elif p.h1_count > 1:
+            problems.append(
+                f"[SEO] {label}: 存在 {p.h1_count} 个 <h1>（每页应恰好一个，"
+                "多 h1 会让页面大纲层级含糊，区块标题请用 h2/h3）"
+            )
+    return problems
+
+
 def check_nested_pages(root: Path, nested_pages: dict[Path, PageParser]) -> tuple[list[str], list[str]]:
     """子目录 HTML（games/my-city 介绍页与游戏内页）的链接 / 锚点 / SEO / JSON-LD / 图片 alt 检查。
 
@@ -593,6 +621,9 @@ def main() -> int:
 
     # 4g) head 基础元信息三件套：html lang / charset / viewport（顶层页 + 嵌套页一起）
     errors.extend(check_head_essentials(root, all_pages))
+
+    # 4h) h1 唯一性：每个页面恰好一个 <h1>（顶层页 + 嵌套页一起）
+    errors.extend(check_single_h1(root, all_pages))
 
     # 5) 页内 JSON-LD 合法性（能解析即可）
     import json

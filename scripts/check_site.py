@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""telson.dev 站点自检：本地链接 / 资源引用 / sitemap 一致性（xml 与人工导航地图双向比对）/ SEO 元数据 / 页内锚点 / 跨页锚点 / 重复 id / 图片 alt / og:image 取值 / 新窗口 rel="noopener" 安全 / 共享脚本 defer 一致性 / favicon 三件套（apple-touch-icon）一致性 / head 基础元信息（html lang、charset、viewport）/ h1 唯一性（每页恰好一个 <h1>）。
+"""telson.dev 站点自检：本地链接 / 资源引用 / sitemap 一致性（xml 与人工导航地图双向比对）/ SEO 元数据 / 页内锚点 / 跨页锚点 / 重复 id / 图片 alt / og:image 取值 / 新窗口 rel="noopener" 安全 / 共享脚本 defer 一致性 / favicon 三件套（apple-touch-icon）一致性 / head 基础元信息（html lang、charset、viewport）/ h1 唯一性（每页恰好一个 <h1>）/ 跨页 <title> 唯一性（不同页不得同名）。
 
 用法（在站点仓库根目录）：
     python scripts/check_site.py            # 检查当前目录
@@ -435,6 +435,30 @@ def check_single_h1(root: Path, parsed_pages: dict[Path, PageParser]) -> list[st
     return problems
 
 
+def check_unique_titles(root: Path, parsed_pages: dict[Path, PageParser]) -> list[str]:
+    """跨页 <title> 唯一性守护：不同页面不允许出现完全相同的 <title>。
+
+    背景：<title> 是搜索结果与浏览器标签页的主标题，重复 title 会让搜索引擎难以
+    区分页面、稀释关键词，用户在历史记录/书签里也分不清是哪一页。全站 13 个页面
+    （11 顶层 + games/my-city 两嵌套页）现状 title 各不相同；新页面从模板复制时最
+    容易忘了改 title，这里做纯回归守护。空 title 已由 SEO 段报「缺少 <title>」，
+    本守护只对非空 title 去重，避免同一条问题报两次。
+    """
+    owners: dict[str, list[str]] = {}
+    for page, p in parsed_pages.items():
+        title = p.title.strip()
+        if not title:
+            continue
+        label = page.name if page.parent == root else str(page.relative_to(root))
+        owners.setdefault(title, []).append(label)
+    return [
+        f"[SEO] <title> 重复：「{title}」同时出现在 {', '.join(labels)}"
+        "（每页应有独立 title，重复会稀释搜索关键词并混淆标签页/书签）"
+        for title, labels in owners.items()
+        if len(labels) > 1
+    ]
+
+
 def check_nested_pages(root: Path, nested_pages: dict[Path, PageParser]) -> tuple[list[str], list[str]]:
     """子目录 HTML（games/my-city 介绍页与游戏内页）的链接 / 锚点 / SEO / JSON-LD / 图片 alt 检查。
 
@@ -624,6 +648,9 @@ def main() -> int:
 
     # 4h) h1 唯一性：每个页面恰好一个 <h1>（顶层页 + 嵌套页一起）
     errors.extend(check_single_h1(root, all_pages))
+
+    # 4i) 跨页 title 唯一性：不同页面不得出现相同 <title>（顶层页 + 嵌套页一起）
+    errors.extend(check_unique_titles(root, all_pages))
 
     # 5) 页内 JSON-LD 合法性（能解析即可）
     import json

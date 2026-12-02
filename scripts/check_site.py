@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""telson.dev 站点自检：本地链接 / 资源引用 / sitemap 一致性（xml 与人工导航地图双向比对）/ SEO 元数据 / 页内锚点 / 跨页锚点 / 重复 id / 图片 alt / og:image 取值 / 新窗口 rel="noopener" 安全 / 共享脚本 defer 一致性 / favicon 三件套（apple-touch-icon）一致性 / head 基础元信息（html lang、charset、viewport）/ h1 唯一性（每页恰好一个 <h1>）/ 跨页 <title> 唯一性（不同页不得同名）。
+"""telson.dev 站点自检：本地链接 / 资源引用 / sitemap 一致性（xml 与人工导航地图双向比对）/ SEO 元数据 / 页内锚点 / 跨页锚点 / 重复 id / 图片 alt / og:image 取值 / 新窗口 rel="noopener" 安全 / 共享脚本 defer 一致性 / favicon 三件套（apple-touch-icon）一致性 / head 基础元信息（html lang、charset、viewport）/ h1 唯一性（每页恰好一个 <h1>）/ 跨页 <title> 唯一性（不同页不得同名）/ canonical 取值与自引用（绝对 http(s) URL、本站域名、指向页面自身）。
 
 用法（在站点仓库根目录）：
     python scripts/check_site.py            # 检查当前目录
@@ -459,6 +459,54 @@ def check_unique_titles(root: Path, parsed_pages: dict[Path, PageParser]) -> lis
     ]
 
 
+def check_canonical_values(
+    root: Path, parsed_pages: dict[Path, PageParser], base_url: str
+) -> list[str]:
+    """canonical 取值与自引用守护：必须是指向本站、指向页面自身的绝对 http(s) URL。
+
+    背景：SEO 段只查「有没有写 canonical」（且仅警告），这里查「写得对不对」：
+    - 相对路径 canonical 依赖搜索引擎自行拼接，迁域名/改目录结构时容易拼错，
+      Google 官方建议一律使用绝对 URL；
+    - 从别的站点或模板复制页面时最容易把外域 canonical 一起带走，等于主动告诉
+      搜索引擎「本页是外页的副本」，页面会被移出索引；
+    - canonical 必须自引用：两个页面声明同一个 canonical 时搜索引擎只保留其一，
+      另一个被静默合并。目录页（index.html）的规范 URL 是目录本身而非 index.html。
+    缺 canonical 的页面不在此处理（由 SEO 段的缺失警告负责），避免同一条问题报两次。
+    """
+    problems: list[str] = []
+    base = base_url.rstrip("/")
+    base_host = urlparse(base_url).netloc
+    for page, p in parsed_pages.items():
+        if not p.canonical:
+            continue  # 缺 canonical 由 SEO 段警告，这里不重复
+        label = page.name if page.parent == root else str(page.relative_to(root))
+        parsed = urlparse(p.canonical)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            problems.append(
+                f'[SEO] {label}: canonical="{p.canonical}" 必须是绝对 http(s) URL'
+                "（相对路径依赖搜索引擎拼接，迁站时易拼错，Google 建议用绝对 URL）"
+            )
+            continue
+        if parsed.netloc != base_host:
+            problems.append(
+                f'[SEO] {label}: canonical 指向外域「{p.canonical}」'
+                f"（本站规范域名是 {base_host}，外域 canonical 会让本页被移出索引）"
+            )
+            continue
+        rel = page.relative_to(root).as_posix()
+        if rel.endswith("index.html"):
+            expected_path = "/" + rel[: -len("index.html")]  # / 与 /games/my-city/ 这类目录 URL
+        else:
+            expected_path = "/" + rel
+        if parsed.path != expected_path:
+            problems.append(
+                f'[SEO] {label}: canonical="{p.canonical}" 没有自引用'
+                f"（本页规范路径应为 {base}{expected_path}，"
+                "多个页面共用一个 canonical 时其余页面会被搜索引擎静默合并）"
+            )
+    return problems
+
+
 def check_nested_pages(root: Path, nested_pages: dict[Path, PageParser]) -> tuple[list[str], list[str]]:
     """子目录 HTML（games/my-city 介绍页与游戏内页）的链接 / 锚点 / SEO / JSON-LD / 图片 alt 检查。
 
@@ -651,6 +699,9 @@ def main() -> int:
 
     # 4i) 跨页 title 唯一性：不同页面不得出现相同 <title>（顶层页 + 嵌套页一起）
     errors.extend(check_unique_titles(root, all_pages))
+
+    # 4j) canonical 取值与自引用：绝对 URL、本站域名、指向页面自身（顶层页 + 嵌套页一起）
+    errors.extend(check_canonical_values(root, all_pages, args.base_url))
 
     # 5) 页内 JSON-LD 合法性（能解析即可）
     import json

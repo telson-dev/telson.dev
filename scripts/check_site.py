@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""telson.dev 站点自检：本地链接 / 资源引用 / sitemap 一致性（xml 与人工导航地图双向比对）/ SEO 元数据 / 页内锚点 / 跨页锚点 / 重复 id / 图片 alt / og:image 取值 / 新窗口 rel="noopener" 安全 / 共享脚本 defer 一致性 / favicon 三件套（apple-touch-icon）一致性 / head 基础元信息（html lang、charset、viewport）/ h1 唯一性（每页恰好一个 <h1>）/ 跨页 <title> 唯一性（不同页不得同名）/ canonical 取值与自引用（绝对 http(s) URL、本站域名、指向页面自身）。
+"""telson.dev 站点自检：本地链接 / 资源引用 / sitemap 一致性（xml 与人工导航地图双向比对）/ SEO 元数据 / 页内锚点 / 跨页锚点 / 重复 id / 图片 alt / og:image 取值 / 新窗口 rel="noopener" 安全 / 共享脚本 defer 一致性 / favicon 三件套（apple-touch-icon）一致性 / head 基础元信息（html lang、charset、viewport）/ h1 唯一性（每页恰好一个 <h1>）/ 跨页 <title> 唯一性（不同页不得同名）/ canonical 取值与自引用（绝对 http(s) URL、本站域名、指向页面自身）/ 跨页 meta description 唯一性（不同页面不得使用相同描述）。
 
 用法（在站点仓库根目录）：
     python scripts/check_site.py            # 检查当前目录
@@ -459,6 +459,31 @@ def check_unique_titles(root: Path, parsed_pages: dict[Path, PageParser]) -> lis
     ]
 
 
+def check_unique_descriptions(root: Path, parsed_pages: dict[Path, PageParser]) -> list[str]:
+    """跨页 meta description 唯一性守护：不同页面不允许使用完全相同的 description。
+
+    背景：description 是搜索结果里标题下方的摘要片段，Google Search Console 会把
+    「重复的元说明」单列成一类问题——搜索引擎难以判断各页差异，点击率被稀释，也
+    不利于用户区分页面。全站 13 个页面（11 顶层 + games/my-city 两嵌套页）现状
+    description 各不相同；新页面从模板复制时最容易忘了改描述，这里做纯回归守护。
+    空 description 已由 SEO 段报「缺少 meta description」，本守护只对非空描述去重，
+    避免同一条问题报两次。
+    """
+    owners: dict[str, list[str]] = {}
+    for page, p in parsed_pages.items():
+        description = p.meta.get("description", "").strip()
+        if not description:
+            continue
+        label = page.name if page.parent == root else str(page.relative_to(root))
+        owners.setdefault(description, []).append(label)
+    return [
+        f"[SEO] meta description 重复：「{description[:30]}…」同时出现在 {', '.join(labels)}"
+        "（每页应有独立 description，重复描述会被 Search Console 告警并稀释搜索点击率）"
+        for description, labels in owners.items()
+        if len(labels) > 1
+    ]
+
+
 def check_canonical_values(
     root: Path, parsed_pages: dict[Path, PageParser], base_url: str
 ) -> list[str]:
@@ -702,6 +727,9 @@ def main() -> int:
 
     # 4j) canonical 取值与自引用：绝对 URL、本站域名、指向页面自身（顶层页 + 嵌套页一起）
     errors.extend(check_canonical_values(root, all_pages, args.base_url))
+
+    # 4k) 跨页 meta description 唯一性：不同页面不得使用相同描述（顶层页 + 嵌套页一起）
+    errors.extend(check_unique_descriptions(root, all_pages))
 
     # 5) 页内 JSON-LD 合法性（能解析即可）
     import json

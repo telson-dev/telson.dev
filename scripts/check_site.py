@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""telson.dev 站点自检：本地链接 / 资源引用 / sitemap 一致性（xml 与人工导航地图双向比对）/ SEO 元数据 / 页内锚点 / 跨页锚点 / 重复 id / 图片 alt / og:image 取值 / 新窗口 rel="noopener" 安全 / 共享脚本 defer 一致性 / favicon 三件套（apple-touch-icon）一致性 / head 基础元信息（html lang、charset、viewport）/ h1 唯一性（每页恰好一个 <h1>）/ 跨页 <title> 唯一性（不同页不得同名）/ canonical 取值与自引用（绝对 http(s) URL、本站域名、指向页面自身）/ 跨页 meta description 唯一性（不同页面不得使用相同描述）。
+"""telson.dev 站点自检：本地链接 / 资源引用 / sitemap 一致性（xml 与人工导航地图双向比对）/ SEO 元数据 / 页内锚点 / 跨页锚点 / 重复 id / 图片 alt / og:image 取值 / 新窗口 rel="noopener" 安全 / 共享脚本 defer 一致性 / favicon 三件套（apple-touch-icon）一致性 / head 基础元信息（html lang、charset、viewport）/ h1 唯一性（每页恰好一个 <h1>）/ 跨页 <title> 唯一性（不同页不得同名）/ canonical 取值与自引用（绝对 http(s) URL、本站域名、指向页面自身）/ 跨页 meta description 唯一性（不同页面不得使用相同描述）/ 文档头守护（无 UTF-8 BOM、<!doctype html> 必须是首个非空白标记）。
 
 用法（在站点仓库根目录）：
     python scripts/check_site.py            # 检查当前目录
@@ -484,6 +484,37 @@ def check_unique_descriptions(root: Path, parsed_pages: dict[Path, PageParser]) 
     ]
 
 
+def check_doctype_first(root: Path, parsed_pages: dict[Path, PageParser]) -> list[str]:
+    """文档头守护：页面不得带 UTF-8 BOM，且 <!doctype html> 必须是首个非空白标记。
+
+    背景：BOM 或 doctype 之前的任何非空白内容（误贴的文字、残留模板片段）都可能让
+    旧浏览器进入怪异模式（quirks mode），盒模型与样式解析整体偏离标准；BOM 还会让
+    后端在「输出头之前必须零字节」的场景（set-cookie 等）直接报错。全站 13 个页面
+    （11 顶层 + games/my-city 两嵌套页）现状均无 BOM、doctype 在首行，这里做纯
+    回归守护，新页面从别处复制时把 BOM/前置内容一起带进来即被拦住。按字节判断而非
+    解析后的文本：HTMLParser 会静默吞掉 BOM，文本层根本看不见。
+    """
+    problems: list[str] = []
+    for page in parsed_pages:  # 只用键（页面路径），字节层守护用不上解析结果
+        label = page.name if page.parent == root else str(page.relative_to(root))
+        raw = page.read_bytes()
+        if raw.startswith(b"\xef\xbb\xbf"):
+            problems.append(
+                f"[HTML] {label}: 文件带 UTF-8 BOM"
+                "（BOM 在 doctype 之前可能触发怪异模式，还会破坏后端"
+                "「头之前无输出」约束，请另存为无 BOM 的 UTF-8）"
+            )
+        stripped = raw.lstrip()  # 仅容忍首部空白/空行，其余前置字节都算 doctype 失位
+        if not stripped[:15].lower().startswith(b"<!doctype html>"):
+            preview = stripped[:40].decode("utf-8", errors="replace")
+            problems.append(
+                f"[HTML] {label}: <!doctype html> 不是首个非空白标记"
+                f"（文档以「{preview}」开头，前置内容可能触发怪异模式，"
+                "请把 doctype 放到文件第一行）"
+            )
+    return problems
+
+
 def check_canonical_values(
     root: Path, parsed_pages: dict[Path, PageParser], base_url: str
 ) -> list[str]:
@@ -730,6 +761,9 @@ def main() -> int:
 
     # 4k) 跨页 meta description 唯一性：不同页面不得使用相同描述（顶层页 + 嵌套页一起）
     errors.extend(check_unique_descriptions(root, all_pages))
+
+    # 4l) 文档头守护：无 UTF-8 BOM 且 <!doctype html> 是首个非空白标记（顶层页 + 嵌套页一起）
+    errors.extend(check_doctype_first(root, all_pages))
 
     # 5) 页内 JSON-LD 合法性（能解析即可）
     import json

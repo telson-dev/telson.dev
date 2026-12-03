@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""telson.dev 站点自检：本地链接 / 资源引用 / sitemap 一致性（xml 与人工导航地图双向比对）/ SEO 元数据 / 页内锚点 / 跨页锚点 / 重复 id / 图片 alt / og:image 取值 / 新窗口 rel="noopener" 安全 / 共享脚本 defer 一致性 / favicon 三件套（apple-touch-icon）一致性 / head 基础元信息（html lang、charset、viewport）/ h1 唯一性（每页恰好一个 <h1>）/ 跨页 <title> 唯一性（不同页不得同名）/ canonical 取值与自引用（绝对 http(s) URL、本站域名、指向页面自身）/ 跨页 meta description 唯一性（不同页面不得使用相同描述）/ 文档头守护（无 UTF-8 BOM、<!doctype html> 必须是首个非空白标记）。
+"""telson.dev 站点自检：本地链接 / 资源引用 / sitemap 一致性（xml 与人工导航地图双向比对）/ SEO 元数据 / 页内锚点 / 跨页锚点 / 重复 id / 图片 alt / og:image 取值 / 新窗口 rel="noopener" 安全 / 共享脚本 defer 一致性 / favicon 三件套（apple-touch-icon）一致性 / head 基础元信息（html lang、charset、viewport）/ h1 唯一性（每页恰好一个 <h1>）/ 跨页 <title> 唯一性（不同页不得同名）/ canonical 取值与自引用（绝对 http(s) URL、本站域名、指向页面自身）/ 跨页 meta description 唯一性（不同页面不得使用相同描述）/ 文档头守护（无 UTF-8 BOM、<!doctype html> 必须是首个非空白标记）/ 标题层级递进守护（首个标题必须是 <h1>，h1-h6 按文档顺序不得跳级）。
 
 用法（在站点仓库根目录）：
     python scripts/check_site.py            # 检查当前目录
@@ -58,6 +58,7 @@ class PageParser(HTMLParser):
         self.has_charset = False  # 是否声明 <meta charset>，head 基础元信息守护用
         self.html_lang = ""  # <html lang> 原值；空串表示缺声明，head 基础元信息守护用
         self.h1_count = 0  # <h1> 出现次数，h1 唯一性守护用（每页应恰好一个）
+        self.headings: list[int] = []  # 按文档顺序记录的标题级别（1-6），标题层级跳级守护用
         self._in_title = False
 
     @property
@@ -83,6 +84,9 @@ class PageParser(HTMLParser):
         if tag == "h1":
             # h1 唯一性守护：只数 <h1> 起始标签，h2-h6 不参与，页面大纲顶级标题应恰好一个
             self.h1_count += 1
+        if tag in ("h1", "h2", "h3", "h4", "h5", "h6"):
+            # 标题层级守护：记录文档顺序的级别序列，跳级（如 h1 直接 h3）由 check_heading_order 拦截
+            self.headings.append(int(tag[1]))
         if tag == "a" and d.get("target", "").lower() == "_blank":
             # 反向标签劫持（tabnabbing）防护：新窗口打开的页面可经 window.opener 改写来源页。
             # 现代浏览器对 target=_blank 默认 noopener，但显式声明兼容旧浏览器；全站外链既已遵守，此检查只做回归守护。
@@ -435,6 +439,35 @@ def check_single_h1(root: Path, parsed_pages: dict[Path, PageParser]) -> list[st
     return problems
 
 
+def check_heading_order(root: Path, parsed_pages: dict[Path, PageParser]) -> list[str]:
+    """标题层级递进守护：按文档顺序标题不得跳级（如 h1 直接到 h3），且首个标题必须是 <h1>。
+
+    背景：屏幕阅读器与搜索引擎靠标题层级构建页面大纲，跳级会让大纲在中间层级断档，
+    视障用户无法理解区块归属（axe-core 的 heading-order 规则同理）。h1 唯一性已由
+    check_single_h1 守护，这里保证 h1-h6 的递进关系：同级（h2 后接 h2）与回退
+    （h3 后回 h2 开新区块）都合法，只拦「当前级别比上一级高出不止一档」。prev 从 0
+    起步，所以首个标题不是 h1 时同样按跳级拦截。全站 13 个页面现状全部满足，纯回归守护。
+    """
+    problems: list[str] = []
+    for page, p in parsed_pages.items():
+        label = page.name if page.parent == root else str(page.relative_to(root))
+        prev = 0
+        for level in p.headings:
+            if level > prev + 1:
+                if prev == 0:
+                    problems.append(
+                        f"[SEO] {label}: 首个标题是 <h{level}>，页面应以 <h1> 开头"
+                        "（标题大纲不能没有顶级标题）"
+                    )
+                else:
+                    problems.append(
+                        f"[SEO] {label}: 标题层级跳跃 <h{prev}> → <h{level}>"
+                        f"（中间缺 <h{prev + 1}>，屏幕阅读器的页面大纲会断档）"
+                    )
+            prev = level
+    return problems
+
+
 def check_unique_titles(root: Path, parsed_pages: dict[Path, PageParser]) -> list[str]:
     """跨页 <title> 唯一性守护：不同页面不允许出现完全相同的 <title>。
 
@@ -764,6 +797,9 @@ def main() -> int:
 
     # 4l) 文档头守护：无 UTF-8 BOM 且 <!doctype html> 是首个非空白标记（顶层页 + 嵌套页一起）
     errors.extend(check_doctype_first(root, all_pages))
+
+    # 4m) 标题层级：首个标题必须是 h1，h1-h6 按文档顺序不得跳级（顶层页 + 嵌套页一起）
+    errors.extend(check_heading_order(root, all_pages))
 
     # 5) 页内 JSON-LD 合法性（能解析即可）
     import json

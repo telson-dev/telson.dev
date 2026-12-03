@@ -550,7 +550,8 @@ h1 em {
 
 .feature__body { padding: clamp(26px, 3.4vw, 44px); }
 
-.feature__body h3 { font-size: clamp(24px, 2.6vw, 32px); margin: 10px 0 14px; }
+.feature__body h2,
+.feature__body h3 { font-size: clamp(24px, 2.6vw, 32px); margin: 10px 0 14px; letter-spacing: -0.01em; }
 .feature__body p { color: var(--muted); }
 
 .tags { display: flex; flex-wrap: wrap; gap: 7px; margin: 20px 0 24px; }

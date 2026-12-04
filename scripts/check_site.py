@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """telson.dev 站点自检：本地链接 / 资源引用 / sitemap 一致性（xml 与人工导航地图双向比对）/ SEO 元数据 / 页内锚点 / 跨页锚点 / 重复 id / 图片 alt / og:image 取值 / 新窗口 rel="noopener" 安全 / 共享脚本 defer 一致性 / favicon 三件套（apple-touch-icon）一致性 / head 基础元信息（html lang、charset、viewport）/ h1 唯一性（每页恰好一个 <h1>）/ 跨页 <title> 唯一性（不同页不得同名）/ canonical 取值与自引用（绝对 http(s) URL、本站域名、指向页面自身）/ 跨页 meta description 唯一性（不同页面不得使用相同描述）/ 文档头守护（无 UTF-8 BOM、<!doctype html> 必须是首个非空白标记）/ 标题层级递进守护（首个标题必须是 <h1>，h1-h6 按文档顺序不得跳级）/ head 元信息取值守护（charset 必须 utf-8、viewport 必须含 width=device-width、lang 符合 BCP-47 基本形态）。
+混合内容守护（href/src 禁用 http:// 明文链接与 // 协议相对 URL，防混合内容拦截与 file:// 本地打开失效）。
 
 用法（在站点仓库根目录）：
     python scripts/check_site.py            # 检查当前目录
@@ -208,7 +209,9 @@ def parse_page(path: Path) -> PageParser:
 
 
 def is_local(url: str) -> bool:
-    return not url.startswith(SKIP_PREFIXES)
+    # scheme 大小写不敏感（RFC 3986）：HTTP:// 外链不能误判成本地路径，
+    # 否则 Windows 下 pathlib 解析带冒号的伪路径会抛 WinError 123，整个自检直接崩溃
+    return not url.lower().startswith(SKIP_PREFIXES)
 
 
 def resolve_local(root: Path, page: Path, url: str) -> tuple[Path | None, str]:
@@ -647,6 +650,39 @@ def check_canonical_values(
     return problems
 
 
+def check_insecure_urls(root: Path, parsed_pages: dict[Path, PageParser]) -> list[str]:
+    """混合内容 / 不安全协议守护：href/src 不得使用 http:// 明文链接或 // 协议相对 URL。
+
+    背景：
+    - 站点全站 HTTPS。<script>/<img>/<link> 等子资源若走 http://，浏览器会按
+      「混合内容（mixed content）」直接拦截，页面静默丢脚本/样式/图片；可点击的
+      http 导航链接则把用户从加密连接降级到明文连接，留下篡改与窃听窗口。
+    - 协议相对 URL（//host/path）在 https 页面上虽能继承 https，但本站硬性约定
+      双击 index.html 以 file:// 直接运行，此时 // 会被解析成 file://host/path
+      而失效；显式写 https:// 可同时兼顾线上与 file:// 两种环境。
+    只扫描标签的 href/src 属性，不碰 JSON-LD 文本里的 @context、SVG xmlns 等
+    命名空间标识符——它们是标识符而非可加载资源。全站 13 个页面现状零命中，纯回归守护。
+    """
+    problems: list[str] = []
+    for page, p in parsed_pages.items():
+        label = page.name if page.parent == root else str(page.relative_to(root))
+        for attr, url in p.links:
+            clean = url.strip().lower()
+            if clean.startswith("http://"):
+                problems.append(
+                    f'[安全] {label}: {attr}="{url}" 使用明文 http://，'
+                    "HTTPS 页面会构成混合内容（子资源被浏览器拦截、导航把用户降级到明文连接），"
+                    "应改为 https://"
+                )
+            elif clean.startswith("//"):
+                problems.append(
+                    f'[安全] {label}: {attr}="{url}" 是协议相对 URL，'
+                    "file:// 本地双击打开时会被解析成 file:// 而失效，协议继承行为也隐晦，"
+                    "应显式写 https://"
+                )
+    return problems
+
+
 def check_nested_pages(root: Path, nested_pages: dict[Path, PageParser]) -> tuple[list[str], list[str]]:
     """子目录 HTML（games/my-city 介绍页与游戏内页）的链接 / 锚点 / SEO / JSON-LD / 图片 alt 检查。
 
@@ -854,6 +890,9 @@ def main() -> int:
 
     # 4n) head 元信息取值：charset=utf-8 / viewport 含 width=device-width / lang 符合 BCP-47（顶层页 + 嵌套页一起）
     errors.extend(check_head_meta_values(root, all_pages))
+
+    # 4o) 混合内容守护：href/src 不得用 http:// 明文或 // 协议相对 URL（顶层页 + 嵌套页一起）
+    errors.extend(check_insecure_urls(root, all_pages))
 
     # 5) 页内 JSON-LD 合法性（能解析即可）
     import json

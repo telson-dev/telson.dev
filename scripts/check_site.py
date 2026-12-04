@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """telson.dev 站点自检：本地链接 / 资源引用 / sitemap 一致性（xml 与人工导航地图双向比对）/ SEO 元数据 / 页内锚点 / 跨页锚点 / 重复 id / 图片 alt / og:image 取值 / 新窗口 rel="noopener" 安全 / 共享脚本 defer 一致性 / favicon 三件套（apple-touch-icon）一致性 / head 基础元信息（html lang、charset、viewport）/ h1 唯一性（每页恰好一个 <h1>）/ 跨页 <title> 唯一性（不同页不得同名）/ canonical 取值与自引用（绝对 http(s) URL、本站域名、指向页面自身）/ 跨页 meta description 唯一性（不同页面不得使用相同描述）/ 文档头守护（无 UTF-8 BOM、<!doctype html> 必须是首个非空白标记）/ 标题层级递进守护（首个标题必须是 <h1>，h1-h6 按文档顺序不得跳级）/ head 元信息取值守护（charset 必须 utf-8、viewport 必须含 width=device-width、lang 符合 BCP-47 基本形态）。
+head 单例标签守护（<title> 与 <meta charset> 不得重复、canonical 与 og:url 至多一个，防模板合并产生重复标签被 HTMLParser 静默吞掉）。
 混合内容守护（href/src 禁用 http:// 明文链接与 // 协议相对 URL，防混合内容拦截与 file:// 本地打开失效）。
 
 用法（在站点仓库根目录）：
@@ -683,6 +684,60 @@ def check_insecure_urls(root: Path, parsed_pages: dict[Path, PageParser]) -> lis
     return problems
 
 
+# head 单例标签守护用的文本层正则：HTMLParser 遇到重复标签只保留最后一个值，
+# 解析结果里根本看不到重复，只能像文档头守护一样回到原始文本计数
+_TITLE_TAG_RE = re.compile(r"<title(?:\s|>)", re.IGNORECASE)
+_CHARSET_META_RE = re.compile(r"<meta\b[^>]*\bcharset\b", re.IGNORECASE)
+_CANONICAL_LINK_RE = re.compile(
+    r"""<link\b[^>]*\brel\s*=\s*['"]?canonical['"]?""", re.IGNORECASE
+)
+_OG_URL_META_RE = re.compile(
+    r"""<meta\b[^>]*\bproperty\s*=\s*['"]og:url['"]""", re.IGNORECASE
+)
+
+
+def check_singleton_head_tags(root: Path, parsed_pages: dict[Path, PageParser]) -> list[str]:
+    """head 单例标签守护：<title>/<meta charset> 与 canonical/og:url 均不得重复出现。
+
+    背景：模板合并或复制粘贴页面时可能把同一个 head 标签带进来两份。HTMLParser
+    对重复 <title>、重复 meta 只保留最后一次赋值，解析层的所有 SEO 检查都会被
+    静默骗过：
+    - 两个 <title> 属非法 HTML，浏览器与搜索引擎各自取舍，标签页标题和主题信号不确定；
+    - 两个 charset 声明冲突时编码解析行为不可预期，中文可能乱码；
+    - 两个 canonical 会让搜索引擎忽略全部 canonical 或任选其一，页面可能被移出索引
+      （check_canonical_values 的自引用守护也建立在「只有一个 canonical」的前提上）；
+    - 两个 og:url 同理，让 og:url 与 canonical 一致性检查的口径变得含糊。
+    缺 title/charset 的情况已由 head 基础元信息检查报缺失，本守护只拦「多于一个」，
+    不重复报同一条问题。全站 13 个页面（11 顶层 + games/my-city 两嵌套页；404 有意
+    无 canonical/og:url）现状均为 0 或 1 个，纯回归守护。
+    """
+    problems: list[str] = []
+    for page in parsed_pages:
+        label = page.name if page.parent == root else str(page.relative_to(root))
+        raw = read_with_retry(page)
+        if len(_TITLE_TAG_RE.findall(raw)) > 1:
+            problems.append(
+                f"[HTML] {label}: 存在多个 <title>（非法 HTML，浏览器与搜索引擎"
+                "对重复标题取舍不一，标签页标题与主题信号会不确定，请只保留一个）"
+            )
+        if len(_CHARSET_META_RE.findall(raw)) > 1:
+            problems.append(
+                f"[HTML] {label}: 存在多个 <meta charset> 声明"
+                "（编码声明冲突时解析行为不可预期，中文可能乱码，请只保留一个 utf-8 声明）"
+            )
+        if len(_CANONICAL_LINK_RE.findall(raw)) > 1:
+            problems.append(
+                f'[SEO] {label}: 存在多个 rel="canonical"'
+                "（重复 canonical 会被搜索引擎忽略或任选，页面可能被移出索引，请只保留自引用的那个）"
+            )
+        if len(_OG_URL_META_RE.findall(raw)) > 1:
+            problems.append(
+                f'[SEO] {label}: 存在多个 property="og:url"'
+                "（重复 og:url 会让分享链接口径含糊，并干扰与 canonical 的一致性检查，请只保留一个）"
+            )
+    return problems
+
+
 def check_nested_pages(root: Path, nested_pages: dict[Path, PageParser]) -> tuple[list[str], list[str]]:
     """子目录 HTML（games/my-city 介绍页与游戏内页）的链接 / 锚点 / SEO / JSON-LD / 图片 alt 检查。
 
@@ -893,6 +948,9 @@ def main() -> int:
 
     # 4o) 混合内容守护：href/src 不得用 http:// 明文或 // 协议相对 URL（顶层页 + 嵌套页一起）
     errors.extend(check_insecure_urls(root, all_pages))
+
+    # 4p) head 单例标签：title/charset 不得重复，canonical/og:url 至多一个（顶层页 + 嵌套页一起）
+    errors.extend(check_singleton_head_tags(root, all_pages))
 
     # 5) 页内 JSON-LD 合法性（能解析即可）
     import json

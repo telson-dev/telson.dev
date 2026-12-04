@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""telson.dev 站点自检：本地链接 / 资源引用 / sitemap 一致性（xml 与人工导航地图双向比对）/ SEO 元数据 / 页内锚点 / 跨页锚点 / 重复 id / 图片 alt / og:image 取值 / 新窗口 rel="noopener" 安全 / 共享脚本 defer 一致性 / favicon 三件套（apple-touch-icon）一致性 / head 基础元信息（html lang、charset、viewport）/ h1 唯一性（每页恰好一个 <h1>）/ 跨页 <title> 唯一性（不同页不得同名）/ canonical 取值与自引用（绝对 http(s) URL、本站域名、指向页面自身）/ 跨页 meta description 唯一性（不同页面不得使用相同描述）/ 文档头守护（无 UTF-8 BOM、<!doctype html> 必须是首个非空白标记）/ 标题层级递进守护（首个标题必须是 <h1>，h1-h6 按文档顺序不得跳级）。
+"""telson.dev 站点自检：本地链接 / 资源引用 / sitemap 一致性（xml 与人工导航地图双向比对）/ SEO 元数据 / 页内锚点 / 跨页锚点 / 重复 id / 图片 alt / og:image 取值 / 新窗口 rel="noopener" 安全 / 共享脚本 defer 一致性 / favicon 三件套（apple-touch-icon）一致性 / head 基础元信息（html lang、charset、viewport）/ h1 唯一性（每页恰好一个 <h1>）/ 跨页 <title> 唯一性（不同页不得同名）/ canonical 取值与自引用（绝对 http(s) URL、本站域名、指向页面自身）/ 跨页 meta description 唯一性（不同页面不得使用相同描述）/ 文档头守护（无 UTF-8 BOM、<!doctype html> 必须是首个非空白标记）/ 标题层级递进守护（首个标题必须是 <h1>，h1-h6 按文档顺序不得跳级）/ head 元信息取值守护（charset 必须 utf-8、viewport 必须含 width=device-width、lang 符合 BCP-47 基本形态）。
 
 用法（在站点仓库根目录）：
     python scripts/check_site.py            # 检查当前目录
@@ -56,6 +56,7 @@ class PageParser(HTMLParser):
         self.scripts: list[tuple[str, bool]] = []  # 外部 <script src>：(src, 是否带 defer)
         self.icon_rels: list[str] = []  # <link> 中含 icon 的 rel 值（icon/apple-touch-icon），favicon 三件套守护用
         self.has_charset = False  # 是否声明 <meta charset>，head 基础元信息守护用
+        self.charset = ""  # <meta charset> 原值；空串表示缺声明，head 元信息取值守护用
         self.html_lang = ""  # <html lang> 原值；空串表示缺声明，head 基础元信息守护用
         self.h1_count = 0  # <h1> 出现次数，h1 唯一性守护用（每页应恰好一个）
         self.headings: list[int] = []  # 按文档顺序记录的标题级别（1-6），标题层级跳级守护用
@@ -103,6 +104,7 @@ class PageParser(HTMLParser):
                 self.meta[key] = d["content"]
             if "charset" in d:
                 self.has_charset = True
+                self.charset = d["charset"].strip()
         if tag == "link":
             rel = d.get("rel", "")
             if rel == "canonical":
@@ -411,6 +413,55 @@ def check_head_essentials(root: Path, parsed_pages: dict[Path, PageParser]) -> l
             problems.append(
                 f"[SEO] {label}: 缺少 meta viewport"
                 "（移动端无法按设备宽度缩放，页面会被当成桌面版缩小显示）"
+            )
+    return problems
+
+
+LANG_TAG_RE = re.compile(r"^[a-z]{2,3}(-[a-z0-9]{2,8})*$")
+
+
+def check_head_meta_values(root: Path, parsed_pages: dict[Path, PageParser]) -> list[str]:
+    """head 元信息取值守护：charset 必须 utf-8、viewport 必须含 width=device-width、lang 形态合法。
+
+    check_head_essentials 只查「有没有」，本守护查「写得对不对」，与 canonical / og:image
+    的两段式分工一致：
+    - HTML5 全站文件实际就是无 BOM UTF-8，charset 写成 gb2312 等遗留值会在不做编码嗅探的
+      场景直接中文乱码，也与文件真实字节不符；utf8 / utf_8 等等价写法归一化后放行；
+    - viewport 缺 width=device-width 时移动端不会按设备宽度布局，页面被当成桌面版整体缩小；
+      按逗号拆成 key=value 指令再比对，容忍空格与指令顺序差异；
+    - lang 是屏幕阅读器发音与搜索引擎语言判定的依据，模板复制时可能残留非法取值，这里按
+      BCP-47 基本形态（主语言 2-3 字母 + 任意个 2-8 位字母数字子标签）拦截，不做完整
+      RFC 5646 校验。
+    三项均只在「已声明」时校验取值，缺失由 check_head_essentials 报，避免同一条问题报两次。
+    全站 13 个页面现状统一为 utf-8 / width=device-width, initial-scale=1 / zh-CN，纯回归守护。
+    """
+    problems: list[str] = []
+    for page, p in parsed_pages.items():
+        label = page.name if page.parent == root else str(page.relative_to(root))
+        if p.has_charset:
+            # 归一化：小写后去掉连字符与下划线，utf-8 / utf8 / utf_8 都视为合法
+            normalized = p.charset.lower().replace("-", "").replace("_", "")
+            if normalized != "utf8":
+                problems.append(
+                    f'[SEO] {label}: <meta charset="{p.charset}"> 必须是 utf-8'
+                    "（全站文件为无 BOM UTF-8，其他编码会导致中文乱码）"
+                )
+        viewport = p.meta.get("viewport", "")
+        if viewport:
+            directives: dict[str, str] = {}
+            for part in viewport.split(","):
+                if "=" in part:
+                    key, _, value = part.partition("=")
+                    directives[key.strip().lower()] = value.strip().lower()
+            if directives.get("width") != "device-width":
+                problems.append(
+                    f'[SEO] {label}: meta viewport="{viewport}" 缺少 width=device-width'
+                    "（移动端不会按设备宽度布局，页面会被缩小成桌面版）"
+                )
+        if p.html_lang and not LANG_TAG_RE.match(p.html_lang.lower()):
+            problems.append(
+                f'[SEO] {label}: <html lang="{p.html_lang}"> 不符合 BCP-47 基本形态'
+                "（应为 zh-CN、en 这类语言标签，影响屏幕阅读器发音与搜索引擎语言判定）"
             )
     return problems
 
@@ -800,6 +851,9 @@ def main() -> int:
 
     # 4m) 标题层级：首个标题必须是 h1，h1-h6 按文档顺序不得跳级（顶层页 + 嵌套页一起）
     errors.extend(check_heading_order(root, all_pages))
+
+    # 4n) head 元信息取值：charset=utf-8 / viewport 含 width=device-width / lang 符合 BCP-47（顶层页 + 嵌套页一起）
+    errors.extend(check_head_meta_values(root, all_pages))
 
     # 5) 页内 JSON-LD 合法性（能解析即可）
     import json

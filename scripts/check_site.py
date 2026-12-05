@@ -2,6 +2,7 @@
 """telson.dev 站点自检：本地链接 / 资源引用 / sitemap 一致性（xml 与人工导航地图双向比对）/ SEO 元数据 / 页内锚点 / 跨页锚点 / 重复 id / 图片 alt / og:image 取值 / 新窗口 rel="noopener" 安全 / 共享脚本 defer 一致性 / favicon 三件套（apple-touch-icon）一致性 / head 基础元信息（html lang、charset、viewport）/ h1 唯一性（每页恰好一个 <h1>）/ 跨页 <title> 唯一性（不同页不得同名）/ canonical 取值与自引用（绝对 http(s) URL、本站域名、指向页面自身）/ 跨页 meta description 唯一性（不同页面不得使用相同描述）/ 文档头守护（无 UTF-8 BOM、<!doctype html> 必须是首个非空白标记）/ 标题层级递进守护（首个标题必须是 <h1>，h1-h6 按文档顺序不得跳级）/ head 元信息取值守护（charset 必须 utf-8、viewport 必须含 width=device-width、lang 符合 BCP-47 基本形态）。
 head 单例标签守护（<title>、<meta charset>、meta description、meta viewport 不得重复，canonical 与 og:url 至多一个，防模板合并产生重复标签被 HTMLParser 静默吞掉）。
 混合内容守护（href/src 禁用 http:// 明文链接与 // 协议相对 URL，防混合内容拦截与 file:// 本地打开失效）。
+本地链接大小写守护（href/src 相对路径逐组件对照磁盘真实文件名，防 Windows 大小写不敏感文件系统上本地全绿、GitHub Pages 的 Linux 上 404）。
 
 用法（在站点仓库根目录）：
     python scripts/check_site.py            # 检查当前目录
@@ -684,6 +685,63 @@ def check_insecure_urls(root: Path, parsed_pages: dict[Path, PageParser]) -> lis
     return problems
 
 
+def _path_case_matches(path: Path) -> bool:
+    """路径每个组件的大小写都与磁盘上的真实名字一致时返回 True。
+
+    Windows/macOS 文件系统大小写不敏感：pathlib.exists() 对 Assets/x.PNG 与
+    assets/x.png 都会返回真，但 GitHub Pages 跑在大小写敏感的 Linux 上，本地
+    自检全绿的链接部署后可能直接 404。这里不 resolve（resolve 会把书写大小写
+    规范化成磁盘大小写，反而看不见漂移），改为从根开始逐组件对照目录项做
+    大小写敏感核对；任一级目录或文件没有精确同名条目即返回 False。
+    """
+    path = path.absolute()
+    cur = Path(path.anchor)
+    for part in path.relative_to(path.anchor).parts:
+        if part == ".":
+            continue
+        if part == "..":
+            cur = cur.parent
+            continue
+        try:
+            entries = {child.name for child in cur.iterdir()}
+        except OSError:
+            return False
+        if part not in entries:
+            return False
+        cur = cur / part
+    return True
+
+
+def check_local_link_case(root: Path, parsed_pages: dict[Path, PageParser]) -> list[str]:
+    """本地链接大小写守护：href/src 的相对路径大小写必须与仓库真实文件名逐组件一致。
+
+    背景：开发机是 Windows（NTFS 大小写不敏感），<a href="Projects.HTML"> 这类
+    链接本地双击与 check_site 的 exists() 都能通过；但站点部署在 GitHub Pages 的
+    Linux 容器上，文件系统大小写敏感，错一个字母就是线上 404。CI 在 ubuntu 上
+    虽能以「目标不存在」拦下，本地却要等到 push 后才发现，本守护让本地自检提前
+    对齐 Linux 行为。只核对 exists() 已通过的本地引用（真缺失时由链接检查报错，
+    不重复报），跳过外链/mailto/纯锚点等非文件引用。全站现状零命中，纯回归守护。
+    """
+    problems: list[str] = []
+    for page, p in parsed_pages.items():
+        label = page.name if page.parent == root else str(page.relative_to(root))
+        for attr, url in p.links:
+            if not is_local(url):
+                continue
+            clean = url.split("?")[0].split("#")[0]
+            if not clean:
+                continue  # 纯锚点/空链接，没有文件路径可核对
+            written = page.parent / clean
+            if not written.exists() or _path_case_matches(written):
+                continue
+            problems.append(
+                f'[链接] {label}: {attr}="{url}" 路径大小写与磁盘真实文件名不一致'
+                "（Windows 本地能打开，但 GitHub Pages 的 Linux 文件系统大小写敏感，"
+                "部署后会 404；请按仓库里的真实大小写书写）"
+            )
+    return problems
+
+
 # head 单例标签守护用的文本层正则：HTMLParser 遇到重复标签只保留最后一个值，
 # 解析结果里根本看不到重复，只能像文档头守护一样回到原始文本计数
 _TITLE_TAG_RE = re.compile(r"<title(?:\s|>)", re.IGNORECASE)
@@ -970,6 +1028,9 @@ def main() -> int:
 
     # 4p) head 单例标签：title/charset/description/viewport 不得重复，canonical/og:url 至多一个（顶层页 + 嵌套页一起）
     errors.extend(check_singleton_head_tags(root, all_pages))
+
+    # 4q) 本地链接大小写：href/src 路径大小写必须与磁盘真实文件名一致，防 Windows 全绿而 GitHub Pages 的 Linux 上 404（顶层页 + 嵌套页一起）
+    errors.extend(check_local_link_case(root, all_pages))
 
     # 5) 页内 JSON-LD 合法性（能解析即可）
     import json

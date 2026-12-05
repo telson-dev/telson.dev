@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """telson.dev 站点自检：本地链接 / 资源引用 / sitemap 一致性（xml 与人工导航地图双向比对）/ SEO 元数据 / 页内锚点 / 跨页锚点 / 重复 id / 图片 alt / og:image 取值 / 新窗口 rel="noopener" 安全 / 共享脚本 defer 一致性 / favicon 三件套（apple-touch-icon）一致性 / head 基础元信息（html lang、charset、viewport）/ h1 唯一性（每页恰好一个 <h1>）/ 跨页 <title> 唯一性（不同页不得同名）/ canonical 取值与自引用（绝对 http(s) URL、本站域名、指向页面自身）/ 跨页 meta description 唯一性（不同页面不得使用相同描述）/ 文档头守护（无 UTF-8 BOM、<!doctype html> 必须是首个非空白标记）/ 标题层级递进守护（首个标题必须是 <h1>，h1-h6 按文档顺序不得跳级）/ head 元信息取值守护（charset 必须 utf-8、viewport 必须含 width=device-width、lang 符合 BCP-47 基本形态）。
-head 单例标签守护（<title> 与 <meta charset> 不得重复、canonical 与 og:url 至多一个，防模板合并产生重复标签被 HTMLParser 静默吞掉）。
+head 单例标签守护（<title>、<meta charset>、meta description、meta viewport 不得重复，canonical 与 og:url 至多一个，防模板合并产生重复标签被 HTMLParser 静默吞掉）。
 混合内容守护（href/src 禁用 http:// 明文链接与 // 协议相对 URL，防混合内容拦截与 file:// 本地打开失效）。
 
 用法（在站点仓库根目录）：
@@ -694,10 +694,16 @@ _CANONICAL_LINK_RE = re.compile(
 _OG_URL_META_RE = re.compile(
     r"""<meta\b[^>]*\bproperty\s*=\s*['"]og:url['"]""", re.IGNORECASE
 )
+_DESCRIPTION_META_RE = re.compile(
+    r"""<meta\b[^>]*\bname\s*=\s*['"]description['"]""", re.IGNORECASE
+)
+_VIEWPORT_META_RE = re.compile(
+    r"""<meta\b[^>]*\bname\s*=\s*['"]viewport['"]""", re.IGNORECASE
+)
 
 
 def check_singleton_head_tags(root: Path, parsed_pages: dict[Path, PageParser]) -> list[str]:
-    """head 单例标签守护：<title>/<meta charset> 与 canonical/og:url 均不得重复出现。
+    """head 单例标签守护：<title>/<meta charset>/meta description/meta viewport 与 canonical/og:url 均不得重复出现。
 
     背景：模板合并或复制粘贴页面时可能把同一个 head 标签带进来两份。HTMLParser
     对重复 <title>、重复 meta 只保留最后一次赋值，解析层的所有 SEO 检查都会被
@@ -706,10 +712,13 @@ def check_singleton_head_tags(root: Path, parsed_pages: dict[Path, PageParser]) 
     - 两个 charset 声明冲突时编码解析行为不可预期，中文可能乱码；
     - 两个 canonical 会让搜索引擎忽略全部 canonical 或任选其一，页面可能被移出索引
       （check_canonical_values 的自引用守护也建立在「只有一个 canonical」的前提上）；
-    - 两个 og:url 同理，让 og:url 与 canonical 一致性检查的口径变得含糊。
-    缺 title/charset 的情况已由 head 基础元信息检查报缺失，本守护只拦「多于一个」，
-    不重复报同一条问题。全站 13 个页面（11 顶层 + games/my-city 两嵌套页；404 有意
-    无 canonical/og:url）现状均为 0 或 1 个，纯回归守护。
+    - 两个 og:url 同理，让 og:url 与 canonical 一致性检查的口径变得含糊；
+    - 两个 meta description 时 HTMLParser 只留最后一个，跨页 description 唯一性守护
+      与 SEO 缺失检查都会被静默骗过，搜索引擎可能取到错误摘要；
+    - 两个 meta viewport 时浏览器同样只取其一，缩放/适配行为不可预期。
+    缺 title/charset/description/viewport 的情况已由 head 基础元信息与 SEO 检查报缺失，
+    本守护只拦「多于一个」，不重复报同一条问题。全站 13 个页面（11 顶层 + games/my-city
+    两嵌套页；404 有意无 canonical/og:url）现状各标签均为 0 或 1 个，纯回归守护。
     """
     problems: list[str] = []
     for page in parsed_pages:
@@ -734,6 +743,16 @@ def check_singleton_head_tags(root: Path, parsed_pages: dict[Path, PageParser]) 
             problems.append(
                 f'[SEO] {label}: 存在多个 property="og:url"'
                 "（重复 og:url 会让分享链接口径含糊，并干扰与 canonical 的一致性检查，请只保留一个）"
+            )
+        if len(_DESCRIPTION_META_RE.findall(raw)) > 1:
+            problems.append(
+                f'[SEO] {label}: 存在多个 <meta name="description">'
+                "（重复描述只有最后一个生效，且会骗过跨页 description 唯一性守护，请只保留一个）"
+            )
+        if len(_VIEWPORT_META_RE.findall(raw)) > 1:
+            problems.append(
+                f'[HTML] {label}: 存在多个 <meta name="viewport">'
+                "（重复 viewport 浏览器只取其一，缩放与移动端适配行为不可预期，请只保留一个）"
             )
     return problems
 
@@ -949,7 +968,7 @@ def main() -> int:
     # 4o) 混合内容守护：href/src 不得用 http:// 明文或 // 协议相对 URL（顶层页 + 嵌套页一起）
     errors.extend(check_insecure_urls(root, all_pages))
 
-    # 4p) head 单例标签：title/charset 不得重复，canonical/og:url 至多一个（顶层页 + 嵌套页一起）
+    # 4p) head 单例标签：title/charset/description/viewport 不得重复，canonical/og:url 至多一个（顶层页 + 嵌套页一起）
     errors.extend(check_singleton_head_tags(root, all_pages))
 
     # 5) 页内 JSON-LD 合法性（能解析即可）

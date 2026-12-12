@@ -2,7 +2,9 @@
 (function (CM) {
   'use strict';
 
-  const PAINT_TOOLS = { clear: 1, road: 1, R: 1, C: 1, I: 1, reclaim: 1 };
+  const RES_KEYS = Object.keys(CM.RES);
+  const PAINT_TOOLS = { clear: 1, road: 1, reclaim: 1 };
+  RES_KEYS.forEach(function (k) { PAINT_TOOLS[k] = 1; });
 
   const store = {
     mem: {},
@@ -22,7 +24,7 @@
 
   const G = {
     state: null,
-    worldId: null,
+    worldId: null,        // 当前世界（存档）id；创建/读档后设置
     drag: null,
     panning: null,
     lastDeny: 0,
@@ -142,7 +144,7 @@
     if (tool === 'select') return { ok: false };
     if (tool === 'demolish') {
       if (t.building && t.building.kind === 'cityhall') return { ok: false, reason: '市政厅不可拆除。' };
-      if (!t.building && !t.road && !t.zone) return { ok: false, reason: '这里没有可拆除的东西。' };
+      if (!t.building && !t.road) return { ok: false, reason: '这里没有可拆除的东西。' };
       return { ok: true, cost: 0 };
     }
     /* 海域：只能填海造陆 */
@@ -165,14 +167,10 @@
       if (t.road) return { ok: false, reason: '这里已经是道路。' };
       return { ok: true, cost: clearCost + CM.COST.road };
     }
-    if (CM.ZONES[tool]) {
-      if (t.road) return { ok: false, reason: '道路上不能划区。' };
-      if (t.zone === tool) return { ok: false, reason: '这里已经划为同类区域。' };
-      return { ok: true, cost: clearCost + CM.COST.zone };
-    }
-    if (CM.PUB[tool]) {
+    if (CM.RES[tool] || CM.PUB[tool]) {
       if (t.road) return { ok: false, reason: '道路上不能建造。' };
-      return { ok: true, cost: clearCost + CM.PUB[tool].cost };
+      const def = CM.RES[tool] || CM.PUB[tool];
+      return { ok: true, cost: clearCost + def.cost };
     }
     return { ok: false };
   }
@@ -184,8 +182,7 @@
     if (tool === 'clear') kind = 'clear';
     else if (tool === 'road') kind = 'road';
     else if (tool === 'reclaim') kind = 'reclaim';
-    else if (CM.ZONES[tool]) { kind = 'zone'; def = tool; }
-    else if (CM.PUB[tool]) { kind = 'building'; def = tool; }
+    else if (CM.RES[tool] || CM.PUB[tool]) { kind = 'building'; def = tool; }
     else return null;
     const chk = canPlace(st, st.hover, tool);
     return { tile: st.hover, kind: kind, def: def, ok: chk.ok };
@@ -213,8 +210,6 @@
       } else if (t.road) {
         t.road = false;
         if (st.mode !== 'sandbox') st.money += Math.round(CM.COST.road * CM.COST.refund);
-      } else if (t.zone) {
-        t.zone = null;
       }
     } else if (tool === 'clear') {
       if (!t.cleared) { t.cleared = true; st.tut.cleared++; }
@@ -222,10 +217,7 @@
       if (!t.cleared) { t.cleared = true; st.tut.cleared++; }
       t.road = true;
       t.zone = null;
-    } else if (CM.ZONES[tool]) {
-      if (!t.cleared) { t.cleared = true; st.tut.cleared++; }
-      t.zone = tool;
-    } else if (CM.PUB[tool]) {
+    } else if (CM.RES[tool] || CM.PUB[tool]) {
       if (!t.cleared) { t.cleared = true; st.tut.cleared++; }
       t.zone = null;
       t.building = { kind: tool, active: true, idle: 0 };
@@ -263,9 +255,9 @@
       else if (step === 1) {
         for (let i = 0; i < st.tiles.length; i++) if (st.tiles[i].road && st.tiles[i].roadConn) { ok = true; break; }
       } else if (step === 2) {
-        let z = 0;
-        for (let i = 0; i < st.tiles.length; i++) if (st.tiles[i].zone) z++;
-        ok = z >= 4;
+        let b = 0;
+        for (let i = 0; i < st.tiles.length; i++) if (CM.RES[st.tiles[i].building && st.tiles[i].building.kind]) b++;
+        ok = b >= 4;
       } else if (step === 3) {
         let w = false, p = false;
         for (let i = 0; i < st.tiles.length; i++) {
@@ -278,7 +270,10 @@
         ok = w && p;
       } else if (step === 4) {
         let c = 0;
-        for (let i = 0; i < st.tiles.length; i++) if (st.tiles[i].zone === 'C') c++;
+        for (let i = 0; i < st.tiles.length; i++) {
+          const k = st.tiles[i].building && st.tiles[i].building.kind;
+          if (k && CM.RES[k] && CM.RES[k].zone === 'C') c++;
+        }
         ok = c >= 2;
       } else if (step === 5) {
         ok = st.tut.sawLayer;
@@ -522,6 +517,7 @@
     }
     let dirty = false;
     if (!Array.isArray(idx)) {
+      /* 一次性迁移：旧版固定三槽（s1/s2/s3）收编进索引 */
       idx = [];
       Object.keys(LEGACY_SLOTS).forEach(function (sid) {
         if (store.get(key(sid))) idx.push({ id: sid, name: LEGACY_SLOTS[sid], at: 0 });
@@ -529,6 +525,7 @@
       dirty = true;
     }
     idx = idx.filter(function (e) { return e && typeof e.id === 'string'; }).slice(0, 200);
+    /* 旧「自动存档」槽迁移为普通世界，不再作为独立自动档出现在列表里 */
     if (store.get(key(AUTO_ID)) && !idx.some(function (e) { return e.id === AUTO_ID; })) {
       idx.unshift({ id: AUTO_ID, name: '旧自动存档', at: 0 });
       dirty = true;
@@ -583,21 +580,17 @@
   G.saveGame = function (id) {
     const obj = G.serialize();
     if (!obj) return false;
-    const ok = store.set(key(id), JSON.stringify(obj));
-    if (ok) G.pushCloud(id, obj, G.slotName(id));
-    return ok;
+    return store.set(key(id), JSON.stringify(obj));
   };
 
   /* 新建一个命名存档，返回 {id, name}；失败（如存储配额不足）返回 null */
   G.createSave = function (name) {
     const id = newSaveId();
     const finalName = String(name || '').trim().slice(0, 40) || defaultSaveName(G.state);
-    const obj = G.serialize();
-    if (!obj || !store.set(key(id), JSON.stringify(obj))) return null;
+    if (!G.saveGame(id)) return null;
     const idx = readIndex();
     idx.unshift({ id: id, name: finalName, at: Date.now() });
     if (!writeIndex(idx)) { store.del(key(id)); return null; }
-    G.pushCloud(id, obj, finalName);
     return { id: id, name: finalName };
   };
 
@@ -612,10 +605,10 @@
     const idx = readIndex();
     idx.unshift({ id: id, name: finalName, at: Date.now() });
     if (!writeIndex(idx)) { store.del(key(id)); G.worldId = null; G.state = null; return null; }
-    G.pushCloud(id, obj, finalName);
     return { id: id, name: finalName };
   };
 
+  /* 世界自动写入：所有自动保存动作都写回当前世界 id，不再产生独立自动档 */
   G.saveCurrent = function () {
     if (!G.state || !G.worldId) return false;
     if (!G.saveGame(G.worldId)) return false;
@@ -630,7 +623,7 @@
     const idx = readIndex();
     const entry = idx.find(function (e) { return e.id === id; });
     if (!entry) return false;
-    if (!G.saveGame(id)) return false;  /* saveGame 内已带云端同步 */
+    if (!G.saveGame(id)) return false;
     entry.at = Date.now();
     writeIndex(idx);
     return true;
@@ -643,18 +636,28 @@
     const entry = idx.find(function (e) { return e.id === id; });
     if (!entry) return false;
     entry.name = finalName;
-    if (!writeIndex(idx)) return false;
-    if (window.MCCloud && G.cloudUser) {
-      MCCloud.rename(id, finalName).catch(function (e) {
-        G.cloudError = e.message;
-        if (CM.ui && CM.ui.cloudBadge) CM.ui.cloudBadge('err');
-      });
-    }
-    return true;
+    return writeIndex(idx);
   };
 
-  /* 用存档对象恢复对局（本地读档与云端读档共用） */
-  function applyObj(obj) {
+  /* 旧存档迁移：把住宅/商业/工业区划换算成对应 1 档建筑；已有建筑的地块只清掉区划标记 */
+  function migrateZones(st) {
+    if (!st || !Array.isArray(st.tiles)) return;
+    for (let i = 0; i < st.tiles.length; i++) {
+      const t = st.tiles[i];
+      if (!t || !t.zone) continue;
+      if (!t.building && CM.ZONE_LEVELS[t.zone]) {
+        t.cleared = true;
+        t.building = { kind: CM.ZONE_LEVELS[t.zone][0], active: true, idle: 0 };
+      }
+      t.zone = null;
+    }
+  }
+
+  G.loadGame = function (id) {
+    const raw = store.get(key(id));
+    if (!raw) return false;
+    let obj;
+    try { obj = JSON.parse(raw); } catch (e) { return false; }
     if (!obj || obj.v !== 4 || !obj.data || !obj.data.tiles) return false;
     const st = obj.data;
     if (st.tiles.length !== st.W * st.H) return false;
@@ -665,9 +668,11 @@
     st.speed = typeof st.speed === 'number' ? st.speed : 1;
     if (st.bgRun == null) st.bgRun = G.getBgPref();
     delete st.selectedIdx;
+    migrateZones(st);
 
+    if (G.state && G.worldId && G.worldId !== id) G.saveCurrent();
     G.state = st;
-    G.cloudSlot = G.cloudSlot || null;
+    G.worldId = id;
     G.lastWall = Date.now();
     CM.ui.resetHud();
     CM.sim.recompute(st);
@@ -679,17 +684,6 @@
     if (CM.ui.syncBg) CM.ui.syncBg(st.bgRun);
     CM.ui.refresh(st);
     return true;
-  }
-
-  G.loadGame = function (id) {
-    const raw = store.get(key(id));
-    if (!raw) return false;
-    let obj;
-    try { obj = JSON.parse(raw); } catch (e) { return false; }
-    if (G.state && G.worldId && G.worldId !== id) G.saveCurrent();
-    const ok = applyObj(obj);
-    if (ok) G.worldId = id;
-    return ok;
   };
 
   G.getSaveRaw = function (id) { return store.get(key(id)); };
@@ -699,60 +693,6 @@
     const idx = readIndex().filter(function (e) { return e.id !== id; });
     writeIndex(idx);
     if (G.worldId === id) G.worldId = null;
-    if (window.MCCloud && G.cloudUser) {
-      MCCloud.del(id).catch(function () { });
-    }
-  };
-
-  /* ---------- 云端存档（未登录或后端不可用时全部静默降级为纯本机） ---------- */
-
-  G.pushCloud = function (id, obj, name) {
-    if (!window.MCCloud || !G.cloudUser) return;
-    const meta = {
-      mode: obj.data.mode, seed: String(obj.data.seed || ''),
-      day: obj.data.day, pop: Math.round(obj.data.pop || 0)
-    };
-    G.cloudPending = true;
-    MCCloud.save(id, obj, meta, name).then(function () {
-      G.cloudPending = false;
-      G.cloudLastSync = Date.now();
-      if (CM.ui && CM.ui.cloudBadge) CM.ui.cloudBadge('ok');
-    }).catch(function (e) {
-      G.cloudPending = false;
-      G.cloudError = e.message;
-      if (CM.ui && CM.ui.cloudBadge) CM.ui.cloudBadge('err');
-    });
-  };
-
-  /* 从云端读档（成功返回 true） */
-  G.loadCloud = function (id) {
-    if (!window.MCCloud) return Promise.resolve(false);
-    return MCCloud.load(id).then(function (j) {
-      if (!j || !j.data) return false;
-      const ok = applyObj(j.data);
-      if (ok) {
-        G.cloudSlot = id;
-        G.worldId = id;
-        var idx = readIndex();
-        if (!idx.some(function (e) { return e.id === id; })) {
-          idx.unshift({ id: id, name: '云端世界', at: Date.now() });
-          writeIndex(idx);
-        }
-      }
-      return ok;
-    }).catch(function () { return false; });
-  };
-
-  /* 启动时：登录状态 + 支持 ?save=/&slot= 直接读云端存档 */
-  G.cloudBoot = function () {
-    if (!window.MCCloud) return Promise.resolve(false);
-    return MCCloud.me().then(function (j) {
-      G.cloudUser = j.user || null;
-      const q = new URLSearchParams(location.search);
-      const saveId = q.get('save') || q.get('slot');
-      if (G.cloudUser && saveId) return G.loadCloud(saveId);
-      return false;
-    }).catch(function () { return false; });
   };
 
   /* 导出当前游戏为可下载的文本（JSON）。携带版本号与元数据，便于跨设备迁移。 */
@@ -800,6 +740,7 @@
     if (typeof st.satisfaction !== 'number' || !isFinite(st.satisfaction)) st.satisfaction = 58;
     /* 种子只用于展示/分享；导入包里的超长字符串会撑爆描述与本地存储，截到 16 字并去空白 */
     if (st.seed != null) st.seed = String(st.seed).trim().slice(0, 16) || '—';
+    migrateZones(st);
     return { ok: true, st: st };
   };
 
@@ -817,15 +758,10 @@
   /* 导入的城市直接存为一个新的命名存档，返回新 id（失败返回 null） */
   G.importAsNew = function (st, name) {
     const id = newSaveId();
-    const finalName = String(name || '').trim().slice(0, 40) || defaultSaveName(st);
     if (!G.importIntoSlot(st, id)) return null;
     const idx = readIndex();
-    idx.unshift({ id: id, name: finalName, at: Date.now() });
+    idx.unshift({ id: id, name: String(name || '').trim().slice(0, 40) || defaultSaveName(st), at: Date.now() });
     if (!writeIndex(idx)) { store.del(key(id)); return null; }
-    if (window.MCCloud && G.cloudUser) {
-      const raw = store.get(key(id));
-      try { G.pushCloud(id, JSON.parse(raw), finalName); } catch (e) { }
-    }
     return id;
   };
 
@@ -902,10 +838,6 @@
       const t = land(x, y);
       if (t && !t.building) { clearAt(x, y); t.road = true; t.zone = null; }
     }
-    function zone(x, y, z) {
-      const t = land(x, y);
-      if (t && !t.building && !t.road) { clearAt(x, y); t.zone = z; }
-    }
     function build(x, y, kind) {
       const t = land(x, y);
       if (t && !t.road) { clearAt(x, y); t.zone = null; t.building = { kind: kind, active: true, idle: 0 }; }
@@ -919,7 +851,7 @@
           for (let dx = -d; dx <= d; dx++) {
             if (Math.abs(dx) + Math.abs(dy) !== d) continue;
             const t = land(cx0 + dx, cy0 + dy);
-            if (!t || t.building || t.road || t.zone || t.terrain === 'beach') continue;
+            if (!t || t.building || t.road || t.terrain === 'beach') continue;
             clearAt(cx0 + dx, cy0 + dy);
             t.building = { kind: kind, active: true, idle: 0 };
             return t;
@@ -954,10 +886,10 @@
     buildNear(cx - 2, cy + 6, 'wind');
     buildNear(cx + 2, cy + 6, 'waterSmall');
 
-    /* 区划 */
-    for (x = cx - 5; x <= cx + 5; x++) { zone(x, cy - 2, 'R'); zone(x, cy - 1, 'R'); }
-    for (x = cx - 5; x <= cx + 5; x++) { zone(x, cy + 2, 'C'); zone(x, cy + 3, 'C'); }
-    for (x = cx - 5; x <= cx - 1; x++) { zone(x, cy + 4, 'I'); }
+    /* 私营建筑：直接落成，混合档次让演示城市更自然 */
+    for (x = cx - 5; x <= cx + 5; x++) { build(x, cy - 2, x % 2 ? 'R2' : 'R1'); build(x, cy - 1, 'R1'); }
+    for (x = cx - 5; x <= cx + 5; x++) { build(x, cy + 2, 'C1'); build(x, cy + 3, x % 3 ? 'C2' : 'C1'); }
+    for (x = cx - 5; x <= cx - 1; x++) { build(x, cy + 4, x % 2 ? 'I2' : 'I1'); }
 
     /* 演示：在岛边填出一块新地 */
     let reclaimDemo = 0;

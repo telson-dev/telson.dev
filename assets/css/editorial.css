@@ -244,7 +244,7 @@ code { font-family: var(--mono); }
   z-index: 0;
   pointer-events: none;
   mix-blend-mode: multiply;
-  opacity: 0.75;
+  opacity: 0.55;
 }
 .hero .wrap { position: relative; z-index: 1; }
 .hero-meta {
@@ -272,6 +272,20 @@ code { font-family: var(--mono); }
   font-style: normal;
   border-bottom: 3px solid var(--accent);
   padding-bottom: 4px;
+  background-image: linear-gradient(92deg, #0b737e 0%, #1f9aa6 36%, #6b5bd2 100%);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: text-shift 12s ease-in-out infinite alternate;
+}
+@keyframes text-shift {
+  from { background-position: 0% 50%; }
+  to { background-position: 100% 50%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero h1 em { animation: none; }
 }
 .hero-sub {
   display: grid;

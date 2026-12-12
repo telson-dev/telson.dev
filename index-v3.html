@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>telson.dev — 独立开发者 · AI 工具 / 自动化 / 网页</title>
+<meta name="description" content="telson 的个人站点：开源项目 Pteropilot（MCP 服务器，用自然语言管理游戏服务器），以及自动化脚本、网页与 AI 工具定制服务。">
+<meta name="author" content="telson">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="telson.dev">
+<meta property="og:title" content="telson.dev — 独立开发者 · AI 工具 / 自动化 / 网页">
+<meta property="og:description" content="开源项目 Pteropilot，以及自动化脚本、网页与 AI 工具定制。">
+<meta property="og:image" content="https://telson.dev/assets/img/cover.jpg">
+<meta property="og:url" content="https://telson.dev/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f5f2ea">
+<link rel="icon" href="assets/img/icon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/img/icon.png" type="image/png">
+<link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+<link rel="canonical" href="https://telson.dev/">
+<meta name="robots" content="noindex">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Person","name":"telson","url":"https://telson.dev/","jobTitle":"独立开发者","sameAs":["https://github.com/telson-dev"]}</script>
+<link rel="stylesheet" href="assets/css/editorial.css?v=20261212b">
+</head>
+<body data-title-zh="telson.dev — 独立开发者 · AI 工具 / 自动化 / 网页" data-title-tw="telson.dev — 獨立開發者 · AI 工具 / 自動化 / 網頁" data-title-en="telson.dev — Independent developer · AI tools, automation, web">
+
+<header class="nav">
+  <div class="wrap nav__inner">
+    <a class="brand" href="index.html">
+      <img src="assets/img/mark.svg" alt="telson">
+      telson<span>.dev</span>
+    </a>
+    <button class="nav__toggle" type="button" aria-label="菜单" aria-expanded="false" aria-controls="nav-links">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+    <nav class="nav__links" id="nav-links" aria-label="主导航">
+      <a class="nav__link" href="index.html" aria-current="page">首页</a>
+      <a class="nav__link" href="projects.html">作品</a>
+      <a class="nav__link" href="pteropilot.html">Pteropilot</a>
+      <a class="nav__link" href="pro.html">Pro <span class="nav-new" data-zh="新" data-zh-tw="新" data-en="NEW">NEW</span></a>
+      <a class="nav__link" href="games/my-city/" data-zh="我的城市" data-zh-tw="我的城市" data-en="My City">我的城市 <span class="nav-new" data-zh="新" data-zh-tw="新" data-en="NEW">NEW</span></a>
+      <div class="lang-toggle" role="group" aria-label="语言 / Language">
+        <button type="button" data-lang="zh" aria-pressed="true">中</button>
+        <button type="button" data-lang="zh-TW" aria-pressed="false">繁</button>
+        <button type="button" data-lang="en" aria-pressed="false">EN</button>
+      </div>
+      <a class="nav__link nav__link--cta" href="services.html">接单 · 找我干活 ↗</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+  <!-- ============ hero ============ -->
+  <section class="hero">
+    <div class="wrap">
+      <div class="hero-meta">
+        <span>独立开发者 · INDEPENDENT DEVELOPER</span>
+        <span>2026 — 持续接单中</span>
+      </div>
+      <h1>把想法做成<br><em>能用的软件</em>。</h1>
+
+      <div class="hero-sub">
+        <p class="hero-lead">
+          我写 AI 工具、自动化脚本和小而美的网页。代表作
+          <a class="textlink" href="pteropilot.html">Pteropilot</a> ——
+          一个开源的 MCP 服务器，让 Claude、Cursor 用一句中文就能管理
+          Pterodactyl / Pelican 游戏服务器面板。
+        </p>
+        <div class="hero-actions">
+          <a href="services.html">说说你的需求 <span>→</span></a>
+          <a class="secondary" href="projects.html">看看我做过什么 <span>→</span></a>
+        </div>
+      </div>
+
+      <div class="hero-tags">
+        <span>Python</span><span>TypeScript</span><span>AI / MCP</span><span>自动化</span><span>静态站</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 01 项目 ============ -->
+  <section class="sec projects">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="sec-no">01 / WORK</span>
+        <div>
+          <h2 class="sec-title">精选项目</h2>
+          <p class="sec-lead">不用交出 SSH，也不用登录面板——在对话里说一句话，服务器就动起来了。</p>
+        </div>
+      </div>
+
+      <div class="project-row">
+        <div class="project-head">
+          <h3 class="project-title">Pteropilot</h3>
+          <span class="project-ver"><span data-version data-zh="v0.2.34 · MIT · 已发布" data-zh-tw="v0.2.34 · MIT · 已釋出" data-en="v0.2.34 · MIT · released">v0.2.34 · MIT · 已发布</span></span>
+        </div>
+        <p class="project-desc">
+          开源的 MCP 服务器，支持 Pterodactyl v1 与 Pelican。服务器列表、电源控制、控制台指令、
+          文件管理、一键备份，全部走面板 API；只读模式和危险操作二次确认默认开启，
+          API Key 永远留在你本机。
+        </p>
+        <div class="shot-strip">
+          <figure>
+            <img src="assets/img/shot-panel.jpg" alt="Pteropilot 在对话中调用面板 API 的截图" loading="lazy">
+            <figcaption>PANEL / 对话里直接操作服务器</figcaption>
+          </figure>
+          <figure>
+            <img src="assets/img/shot-chain.jpg" alt="Pteropilot 工具链截图" loading="lazy">
+            <figcaption>TOOLS / 权限最小化的工具链</figcaption>
+          </figure>
+          <figure>
+            <img src="assets/img/shot-brand.jpg" alt="Pteropilot 品牌画面" loading="lazy">
+            <figcaption>BRAND / 开源 · MIT</figcaption>
+          </figure>
+        </div>
+        <div class="project-links">
+          <a class="textlink" href="pteropilot.html">项目详情 →</a>
+          <a class="textlink--muted" href="https://github.com/telson-dev/pteropilot" target="_blank" rel="noopener">GitHub ↗</a>
+          <a class="textlink--muted" href="https://pypi.org/project/pteropilot/" target="_blank" rel="noopener">PyPI ↗</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 02 Pro ============ -->
+  <section class="pro-band">
+    <div class="wrap">
+      <div>
+        <p class="pro-kicker">02 / PTEROPILOT PRO · WINDOWS</p>
+        <h2 data-zh="桌面端的完整版本。" data-zh-tw="桌面端的完整版本。" data-en="The full desktop edition.">桌面端的完整版本。</h2>
+        <p data-zh="标准版（桌面安装）+ Lite（便携版）一套授权，终身使用。内置 AI 助手、自动备份、云同步与自动更新；7 天全功能试用，上线优惠价 ¥59.99（原价 ¥99.99）。" data-zh-tw="標準版（桌面安裝）+ Lite（便攜版）一套授權，終身使用。內建 AI 助手、自動備份、雲同步與自動更新；7 天全功能試用，上線優惠價 ¥59.99（原價 ¥99.99）。" data-en="Desktop (installer) + Lite (portable) under one licence, yours forever. Built-in AI assistant, automatic backups, cloud sync and auto-update; 7-day full-featured trial, launch price ¥59.99 (was ¥99.99).">
+          标准版（桌面安装）+ Lite（便携版）一套授权，终身使用。内置 AI 助手、自动备份、云同步与自动更新；
+          7 天全功能试用，上线优惠价 ¥59.99（原价 ¥99.99）。
+        </p>
+      </div>
+      <div class="pro-links">
+        <a href="pro.html">了解 Pro →</a>
+        <a href="pro.html#film" data-zh="看 45 秒宣传片 ▶" data-zh-tw="看 45 秒宣傳片 ▶" data-en="Watch the 45s film ▶">看 45 秒宣传片 ▶</a>
+        <a href="pro.html#download" data-zh="下载试用 ↗" data-zh-tw="下載試用 ↗" data-en="Download trial ↗">下载试用 ↗</a>
+        <span class="pro-price">购买已开放 · 自动发码</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 03 接单 ============ -->
+  <section class="sec" id="services">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="sec-no">03 / HIRE</span>
+        <div>
+          <h2 class="sec-title">需要人帮你把东西做出来？</h2>
+          <p class="sec-lead">代码交付、异步沟通、说清楚就干活。小单当天开工，大单先出方案再报价。</p>
+        </div>
+      </div>
+
+      <div class="service-row">
+        <div>
+          <h3 class="service-title">自动化脚本与爬虫</h3>
+          <p class="service-desc">把重复劳动交给代码：数据采集、批量处理、定时任务、报表生成、Excel 自动化。</p>
+        </div>
+        <div class="service-price">¥199 起</div>
+      </div>
+
+      <div class="service-row">
+        <div>
+          <h3 class="service-title">网页与工具站</h3>
+          <p class="service-desc">产品官网、落地页、内部工具。响应式、加载快、直接能上线，源码完整交付。</p>
+        </div>
+        <div class="service-price">¥499 起</div>
+      </div>
+
+      <div class="service-row">
+        <div>
+          <h3 class="service-title">AI / MCP 工具定制</h3>
+          <p class="service-desc">把你的业务接进 Claude、Cursor：MCP Server、Agent 工具链、模型调用与自动化流程。</p>
+        </div>
+        <div class="service-price">¥499 起</div>
+      </div>
+
+      <div class="service-cta"><a class="textlink" href="services.html">查看完整服务与报价 →</a></div>
+    </div>
+  </section>
+
+  <!-- ============ 04 关于 ============ -->
+  <section class="sec">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="sec-no">04 / ABOUT</span>
+        <div><h2 class="sec-title">写代码，也写文档。</h2></div>
+      </div>
+      <div class="about-grid">
+        <div class="about-text">
+          <p>
+            我是 telson，独立开发者。喜欢把 AI 和代码拼在一起，做出真正能用的东西：
+            有能跑起来的开源项目，有能上线的网站，也有把想法变成 30 秒画面的渲染管线。
+          </p>
+          <p>
+            我更在意「交付出来能不能用」，而不是「代码写了多少行」。
+            这台网站也是手写的静态站——零框架、零外部依赖、单文件 CSS。
+          </p>
+        </div>
+        <ul class="facts">
+          <li><span>开源项目</span><span>Pteropilot · MIT</span></li>
+          <li><span>擅长</span><span>Python / TypeScript / MCP</span></li>
+          <li><span>工作方式</span><span>文字沟通 · 异步交付</span></li>
+          <li><span>联系</span><span>QQ 邮箱 · 24 小时内回复</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 05 联系 ============ -->
+  <section class="sec contact">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="sec-no">05 / CONTACT</span>
+        <div><h2 class="sec-title">有需求？直接写邮件。</h2></div>
+      </div>
+      <a class="contact-mail" href="mailto:2361034217@qq.com">2361034217@qq.com</a>
+      <div class="contact-meta">
+        <span>QQ 2361034217 <button class="copy" type="button" data-copy="2361034217" data-copy-done="已复制">复制</button></span>
+        <span>GitHub <a href="https://github.com/telson-dev" target="_blank" rel="noopener">telson-dev ↗</a></span>
+        <span>把「要做什么、给谁用、什么时候要」写清楚，我会先回方案和报价。</span>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="footer">
+  <div class="wrap footer__inner">
+    <span>© <span data-year>2026</span> telson.dev — 手写静态站，无框架无依赖</span>
+    <span>
+      <a href="index.html" data-zh="首页" data-zh-tw="首頁" data-en="Home">首页</a> ·
+      <a href="projects.html" data-zh="作品" data-zh-tw="作品" data-en="Work">作品</a> ·
+      <a href="pteropilot.html" data-zh="Pteropilot（开源版）" data-zh-tw="Pteropilot（開源版）" data-en="Pteropilot (open source)">Pteropilot（开源版）</a> ·
+      <a href="alerts.html" data-zh="崩服告警" data-zh-tw="崩服告警" data-en="Alerts">崩服告警</a> ·
+      <a href="pro.html">Pteropilot Pro</a> ·
+      <a href="tutorial.html" data-zh="教程" data-zh-tw="教學" data-en="Tutorial">教程</a> ·
+      <a href="changelog.html" data-zh="更新日志" data-zh-tw="更新日誌" data-en="Changelog">更新日志</a> ·
+      <a href="pro-guide.html" data-zh="Pro 使用指南" data-zh-tw="Pro 使用指南" data-en="Pro guide">Pro 使用指南</a> ·
+      <a href="services.html" data-zh="接单" data-zh-tw="接單" data-en="Hire me">接单</a> ·
+      <a href="sitemap.html" data-zh="网站地图" data-zh-tw="網站地圖" data-en="Site map">网站地图</a> ·
+      <a href="https://github.com/telson-dev" target="_blank" rel="noopener">GitHub</a>
+    </span>
+  </div>
+</footer>
+
+<script src="assets/js/main.js?v=20261129a" defer></script>
+</body>
+</html>

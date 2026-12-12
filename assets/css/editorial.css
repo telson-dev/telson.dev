@@ -244,7 +244,7 @@ code { font-family: var(--mono); }
   z-index: 0;
   pointer-events: none;
   mix-blend-mode: multiply;
-  opacity: 0.55;
+  opacity: 0.75;
 }
 .hero .wrap { position: relative; z-index: 1; }
 .hero-meta {

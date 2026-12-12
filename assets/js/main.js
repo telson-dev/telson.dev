@@ -727,9 +727,18 @@
     var W = 0;
     var H = 0;
     var step = 64;
-    var radius = 240;
-    var BASE = 0.048;
-    var HOT = 0.5;
+    var radius = parseFloat(canvas.dataset.radius);
+    if (!isFinite(radius)) radius = 240;
+    /* 可选的每页配置：data-base / data-hot / data-color / data-hot-color / data-glow / data-glow-alpha */
+    var BASE = parseFloat(canvas.dataset.base);
+    if (!isFinite(BASE)) BASE = 0.048;
+    var HOT = parseFloat(canvas.dataset.hot);
+    if (!isFinite(HOT)) HOT = 0.5;
+    var GRID_COLOR = canvas.dataset.color || '#8ea2d0';
+    var HOT_COLOR = canvas.dataset.hotColor || GRID_COLOR;
+    var GLOW_RGB = canvas.dataset.glow || '47,217,255';
+    var GLOW_ALPHA = parseFloat(canvas.dataset.glowAlpha);
+    if (!isFinite(GLOW_ALPHA)) GLOW_ALPHA = 0.065;
     var pointer = { x: 0, y: 0, on: false };
     var last = { x: 0, y: 0, has: false };
 
@@ -742,7 +751,7 @@
     function buildMask(hot) {
       mctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       mctx.clearRect(0, 0, W, H);
-      mctx.strokeStyle = '#8ea2d0';
+      mctx.strokeStyle = hot ? HOT_COLOR : GRID_COLOR;
       mctx.lineCap = 'butt';
 
       for (var x = 0.5; x <= W; x += step) {
@@ -818,8 +827,8 @@
 
       /* 柔光 */
       var glow = ctx.createRadialGradient(pointer.x, pointer.y, 0, pointer.x, pointer.y, radius * 1.5);
-      glow.addColorStop(0, 'rgba(47,217,255,0.065)');
-      glow.addColorStop(1, 'rgba(47,217,255,0)');
+      glow.addColorStop(0, 'rgba(' + GLOW_RGB + ',' + GLOW_ALPHA + ')');
+      glow.addColorStop(1, 'rgba(' + GLOW_RGB + ',0)');
       ctx.fillStyle = glow;
       ctx.fillRect(0, 0, W, H);
     }

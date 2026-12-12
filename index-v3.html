@@ -20,9 +20,11 @@
 <link rel="canonical" href="https://telson.dev/">
 <meta name="robots" content="noindex">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"Person","name":"telson","url":"https://telson.dev/","jobTitle":"独立开发者","sameAs":["https://github.com/telson-dev"]}</script>
-<link rel="stylesheet" href="assets/css/editorial.css?v=20261212c">
+<link rel="stylesheet" href="assets/css/editorial.css?v=20261212d">
 </head>
 <body data-title-zh="telson.dev — 独立开发者 · AI 工具 / 自动化 / 网页" data-title-tw="telson.dev — 獨立開發者 · AI 工具 / 自動化 / 網頁" data-title-en="telson.dev — Independent developer · AI tools, automation, web">
+
+<div class="scroll-progress" aria-hidden="true"><i></i></div>
 
 <header class="nav">
   <div class="wrap nav__inner">
@@ -53,14 +55,15 @@
 
   <!-- ============ hero ============ -->
   <section class="hero">
+    <canvas class="grid-canvas" aria-hidden="true"></canvas>
     <div class="wrap">
       <div class="hero-meta">
         <span>独立开发者 · INDEPENDENT DEVELOPER</span>
         <span>2026 — 持续接单中</span>
       </div>
-      <h1>把想法做成<br><em>能用的软件</em>。</h1>
+      <h1 class="reveal">把想法做成<br><em>能用的软件</em>。</h1>
 
-      <div class="hero-sub">
+      <div class="hero-sub reveal">
         <p class="hero-lead">
           我写 AI 工具、自动化脚本和小而美的网页。代表作
           <a class="textlink" href="pteropilot.html">Pteropilot</a> ——
@@ -73,16 +76,17 @@
         </div>
       </div>
 
-      <div class="hero-tags">
+      <div class="hero-tags reveal">
         <span>Python</span><span>TypeScript</span><span>AI / MCP</span><span>自动化</span><span>静态站</span>
       </div>
+      <p class="hero-splash reveal" id="hero-splash" title="点一下换一条">Also try Pteropilot!</p>
     </div>
   </section>
 
   <!-- ============ 01 项目 ============ -->
   <section class="sec projects">
     <div class="wrap">
-      <div class="sec-head">
+      <div class="sec-head reveal">
         <span class="sec-no">01 / WORK</span>
         <div>
           <h2 class="sec-title">精选项目</h2>
@@ -90,7 +94,7 @@
         </div>
       </div>
 
-      <div class="project-row">
+      <div class="project-row reveal">
         <div class="project-head">
           <h3 class="project-title">Pteropilot</h3>
           <span class="project-ver"><span data-version data-zh="v0.2.34 · MIT · 已发布" data-zh-tw="v0.2.34 · MIT · 已釋出" data-en="v0.2.34 · MIT · released">v0.2.34 · MIT · 已发布</span></span>
@@ -125,7 +129,7 @@
 
   <!-- ============ 02 Pro ============ -->
   <section class="pro-band">
-    <div class="wrap">
+    <div class="wrap reveal">
       <div>
         <p class="pro-kicker">02 / PTEROPILOT PRO · WINDOWS</p>
         <h2 data-zh="桌面端的完整版本。" data-zh-tw="桌面端的完整版本。" data-en="The full desktop edition.">桌面端的完整版本。</h2>
@@ -147,7 +151,7 @@
   <!-- ============ 03 接单 ============ -->
   <section class="sec" id="services">
     <div class="wrap">
-      <div class="sec-head">
+      <div class="sec-head reveal">
         <span class="sec-no">03 / HIRE</span>
         <div>
           <h2 class="sec-title">需要人帮你把东西做出来？</h2>
@@ -155,7 +159,7 @@
         </div>
       </div>
 
-      <div class="service-row">
+      <div class="service-row reveal">
         <span class="service-no">01</span>
         <div>
           <h3 class="service-title">自动化脚本与爬虫</h3>
@@ -164,7 +168,7 @@
         <div class="service-price">¥199 起</div>
       </div>
 
-      <div class="service-row">
+      <div class="service-row reveal">
         <span class="service-no">02</span>
         <div>
           <h3 class="service-title">网页与工具站</h3>
@@ -173,7 +177,7 @@
         <div class="service-price">¥499 起</div>
       </div>
 
-      <div class="service-row">
+      <div class="service-row reveal">
         <span class="service-no">03</span>
         <div>
           <h3 class="service-title">AI / MCP 工具定制</h3>
@@ -189,11 +193,11 @@
   <!-- ============ 04 关于 ============ -->
   <section class="sec">
     <div class="wrap">
-      <div class="sec-head">
+      <div class="sec-head reveal">
         <span class="sec-no">04 / ABOUT</span>
         <div><h2 class="sec-title">写代码，也写文档。</h2></div>
       </div>
-      <div class="about-grid">
+      <div class="about-grid reveal">
         <div class="about-text">
           <p>
             我是 telson，独立开发者。喜欢把 AI 和代码拼在一起，做出真正能用的东西：
@@ -218,13 +222,13 @@
   <!-- ============ 05 联系 ============ -->
   <section class="sec contact">
     <div class="wrap">
-      <div class="sec-head">
+      <div class="sec-head reveal">
         <span class="sec-no">05 / CONTACT</span>
         <div><h2 class="sec-title">有需求？直接写邮件。</h2></div>
       </div>
-      <p class="contact-status"><span class="dot"></span>接单中 · 24 小时内回复</p>
-      <a class="contact-mail" href="mailto:2361034217@qq.com">2361034217@qq.com</a>
-      <div class="contact-meta">
+      <p class="contact-status reveal"><span class="dot"></span>接单中 · 24 小时内回复</p>
+      <a class="contact-mail reveal" href="mailto:2361034217@qq.com">2361034217@qq.com</a>
+      <div class="contact-meta reveal">
         <span>QQ 2361034217 <button class="copy" type="button" data-copy="2361034217" data-copy-done="已复制">复制</button></span>
         <span>GitHub <a href="https://github.com/telson-dev" target="_blank" rel="noopener">telson-dev ↗</a></span>
         <span>把「要做什么、给谁用、什么时候要」写清楚，我会先回方案和报价。</span>

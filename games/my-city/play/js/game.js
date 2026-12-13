@@ -580,7 +580,9 @@
   G.saveGame = function (id) {
     const obj = G.serialize();
     if (!obj) return false;
-    return store.set(key(id), JSON.stringify(obj));
+    const ok = store.set(key(id), JSON.stringify(obj));
+    if (ok) G.pushCloud(id, obj, G.slotName(id));
+    return ok;
   };
 
   /* 新建一个命名存档，返回 {id, name}；失败（如存储配额不足）返回 null */
@@ -605,6 +607,7 @@
     const idx = readIndex();
     idx.unshift({ id: id, name: finalName, at: Date.now() });
     if (!writeIndex(idx)) { store.del(key(id)); G.worldId = null; G.state = null; return null; }
+    G.pushCloud(id, obj, finalName);
     return { id: id, name: finalName };
   };
 
@@ -636,7 +639,14 @@
     const entry = idx.find(function (e) { return e.id === id; });
     if (!entry) return false;
     entry.name = finalName;
-    return writeIndex(idx);
+    if (!writeIndex(idx)) return false;
+    if (window.MCCloud && G.cloudUser) {
+      MCCloud.rename(id, finalName).catch(function (e) {
+        G.cloudError = e.message;
+        if (CM.ui && CM.ui.cloudBadge) CM.ui.cloudBadge('err');
+      });
+    }
+    return true;
   };
 
   /* 旧存档迁移：把住宅/商业/工业区划换算成对应 1 档建筑；已有建筑的地块只清掉区划标记 */
@@ -653,11 +663,8 @@
     }
   }
 
-  G.loadGame = function (id) {
-    const raw = store.get(key(id));
-    if (!raw) return false;
-    let obj;
-    try { obj = JSON.parse(raw); } catch (e) { return false; }
+  /* 用存档对象恢复对局（本地读档与云端读档共用） */
+  function applyObj(obj) {
     if (!obj || obj.v !== 4 || !obj.data || !obj.data.tiles) return false;
     const st = obj.data;
     if (st.tiles.length !== st.W * st.H) return false;
@@ -670,9 +677,7 @@
     delete st.selectedIdx;
     migrateZones(st);
 
-    if (G.state && G.worldId && G.worldId !== id) G.saveCurrent();
     G.state = st;
-    G.worldId = id;
     G.lastWall = Date.now();
     CM.ui.resetHud();
     CM.sim.recompute(st);
@@ -684,6 +689,17 @@
     if (CM.ui.syncBg) CM.ui.syncBg(st.bgRun);
     CM.ui.refresh(st);
     return true;
+  }
+
+  G.loadGame = function (id) {
+    const raw = store.get(key(id));
+    if (!raw) return false;
+    let obj;
+    try { obj = JSON.parse(raw); } catch (e) { return false; }
+    if (G.state && G.worldId && G.worldId !== id) G.saveCurrent();
+    const ok = applyObj(obj);
+    if (ok) G.worldId = id;
+    return ok;
   };
 
   G.getSaveRaw = function (id) { return store.get(key(id)); };
@@ -693,6 +709,49 @@
     const idx = readIndex().filter(function (e) { return e.id !== id; });
     writeIndex(idx);
     if (G.worldId === id) G.worldId = null;
+    if (window.MCCloud && G.cloudUser) {
+      MCCloud.del(id).catch(function () { });
+    }
+  };
+
+  /* ---------- 云端存档（未登录或后端不可用时静默降级为本机） ---------- */
+
+  G.pushCloud = function (id, obj, name) {
+    if (!window.MCCloud || !G.cloudUser) return;
+    const meta = {
+      mode: obj.data.mode, seed: String(obj.data.seed || ''),
+      day: obj.data.day, pop: Math.round(obj.data.pop || 0)
+    };
+    G.cloudPending = true;
+    MCCloud.save(id, obj, meta, name).then(function () {
+      G.cloudPending = false;
+      G.cloudLastSync = Date.now();
+      if (CM.ui && CM.ui.cloudBadge) CM.ui.cloudBadge('ok');
+    }).catch(function (e) {
+      G.cloudPending = false;
+      G.cloudError = e.message;
+      if (CM.ui && CM.ui.cloudBadge) CM.ui.cloudBadge('err');
+    });
+  };
+
+  /* 从云端读档（成功返回 true） */
+  G.loadCloud = function (id) {
+    if (!window.MCCloud) return Promise.resolve(false);
+    return MCCloud.load(id).then(function (j) {
+      if (!j || !j.data) return false;
+      if (G.state && G.worldId && G.worldId !== id) G.saveCurrent();
+      const ok = applyObj(j.data);
+      if (ok) {
+        G.cloudSlot = id;
+        G.worldId = id;
+        var idx = readIndex();
+        if (!idx.some(function (e) { return e.id === id; })) {
+          idx.unshift({ id: id, name: '云端世界', at: Date.now() });
+          writeIndex(idx);
+        }
+      }
+      return ok;
+    }).catch(function () { return false; });
   };
 
   /* 导出当前游戏为可下载的文本（JSON）。携带版本号与元数据，便于跨设备迁移。 */
@@ -758,10 +817,15 @@
   /* 导入的城市直接存为一个新的命名存档，返回新 id（失败返回 null） */
   G.importAsNew = function (st, name) {
     const id = newSaveId();
+    const finalName = String(name || '').trim().slice(0, 40) || defaultSaveName(st);
     if (!G.importIntoSlot(st, id)) return null;
     const idx = readIndex();
-    idx.unshift({ id: id, name: String(name || '').trim().slice(0, 40) || defaultSaveName(st), at: Date.now() });
+    idx.unshift({ id: id, name: finalName, at: Date.now() });
     if (!writeIndex(idx)) { store.del(key(id)); return null; }
+    if (window.MCCloud && G.cloudUser) {
+      const raw = store.get(key(id));
+      try { G.pushCloud(id, JSON.parse(raw), finalName); } catch (e) { }
+    }
     return id;
   };
 
